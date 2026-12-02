@@ -729,6 +729,7 @@ private object RollaConfigurationParser {
             showOptionsButton = map.getBooleanOrNull("showOptionsButton") ?: true,
             showGoalsSection = map.getBooleanOrNull("showGoalsSection") ?: false,
             oauthCallbackScheme = map.getStringOrNull("oauthCallbackScheme"),
+            showAddButton = map.getBooleanOrNull("showAddButton") ?: true,
         )
     }
 

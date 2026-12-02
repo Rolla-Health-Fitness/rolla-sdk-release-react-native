@@ -783,7 +783,8 @@ private enum RollaConfigurationParser {
       // exactly like a native host that omitted the argument.
       showOptionsButton: dict["showOptionsButton"] as? Bool ?? true,
       showGoalsSection: dict["showGoalsSection"] as? Bool ?? false,
-      oauthCallbackScheme: dict["oauthCallbackScheme"] as? String
+      oauthCallbackScheme: dict["oauthCallbackScheme"] as? String,
+      showAddButton: dict["showAddButton"] as? Bool ?? true
     )
   }
 

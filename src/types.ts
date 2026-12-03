@@ -23,6 +23,7 @@ export type RollaDisabledModule =
   | 'insights'
   | 'leaderboards'
   | 'nutrition'
+  | 'referrals'
   | 'weight';
 
 /**
@@ -135,6 +136,12 @@ export interface RollaConfiguration {
   showOptionsButton?: boolean;
   /** Whether the SDK UI shows its goals section. Default `false`. */
   showGoalsSection?: boolean;
+  /**
+   * Whether the SDK UI shows its add (+) button, which opens the quick actions
+   * (start a workout, log a meal, ...). Default `true`. With `false` the SDK
+   * draws no bottom bar at all.
+   */
+  showAddButton?: boolean;
   /**
    * Custom URL scheme the Rolla backend redirects to at the end of the Garmin
    * and Oura sign-in. Must match the `app_scheme` Rolla configures for your

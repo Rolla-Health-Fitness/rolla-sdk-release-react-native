@@ -10,14 +10,17 @@ import type {
   RollaDataSource,
   RollaDataSourceActionResult,
   RollaDataSourcesStatus,
+  RollaDetailOptions,
   RollaErrorEvent,
   RollaEventMap,
   RollaEventName,
   RollaHistoricalImportProgress,
+  RollaMetric,
   RollaNotificationTarget,
   RollaOpenScreenOptions,
   RollaOpenScreenStatus,
   RollaPairedBandResult,
+  RollaScore,
   RollaScreen,
   RollaShowOptions,
   RollaSubscription,
@@ -415,6 +418,63 @@ export class Rolla {
     return NativeRollaWrapper.openScreen(
       config as unknown as Object,
       screen,
+      options?.transition ?? 'default'
+    ) as Promise<RollaOpenScreenStatus>;
+  }
+
+  /**
+   * Opens the review of one workout, presenting the SDK UI first when needed,
+   * exactly as `openScreen()` does; the review is the SDK's root, so back
+   * returns to the host app. `activityId` is the workout's backend id, as the
+   * Rolla API returns it. The workout is looked up on the device and else on
+   * the backend; one that is not the user's or cannot be loaded resolves as
+   * `'notFound'` and, on a warm engine, nothing is shown.
+   */
+  static openActivityReview(
+    config: RollaConfiguration,
+    activityId: string,
+    options?: RollaOpenScreenOptions
+  ): Promise<RollaOpenScreenStatus> {
+    return NativeRollaWrapper.openActivityReview(
+      config as unknown as Object,
+      activityId,
+      options?.transition ?? 'default'
+    ) as Promise<RollaOpenScreenStatus>;
+  }
+
+  /**
+   * Opens the detail page of a health metric on `options.range` (default
+   * `'day'`), presenting the SDK UI first when needed, exactly as
+   * `openScreen()` does. The page is the SDK's root; the user can switch the
+   * range on it.
+   */
+  static openMetricDetail(
+    config: RollaConfiguration,
+    metric: RollaMetric,
+    options?: RollaDetailOptions
+  ): Promise<RollaOpenScreenStatus> {
+    return NativeRollaWrapper.openMetricDetail(
+      config as unknown as Object,
+      metric,
+      options?.range ?? 'day',
+      options?.transition ?? 'default'
+    ) as Promise<RollaOpenScreenStatus>;
+  }
+
+  /**
+   * Opens the detail page of a score on `options.range` (default `'day'`),
+   * presenting the SDK UI first when needed, exactly as `openScreen()` does.
+   * The page is the SDK's root; the user can switch the range on it.
+   */
+  static openScoreDetail(
+    config: RollaConfiguration,
+    score: RollaScore,
+    options?: RollaDetailOptions
+  ): Promise<RollaOpenScreenStatus> {
+    return NativeRollaWrapper.openScoreDetail(
+      config as unknown as Object,
+      score,
+      options?.range ?? 'day',
       options?.transition ?? 'default'
     ) as Promise<RollaOpenScreenStatus>;
   }

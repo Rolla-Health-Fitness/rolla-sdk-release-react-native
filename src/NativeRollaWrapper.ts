@@ -60,6 +60,26 @@ export interface Spec extends TurboModule {
     screen: string,
     transition: string
   ): Promise<string>;
+  /** Resolves with a `RollaOpenScreenStatus` name, `notFound` included. */
+  openActivityReview(
+    config: Object,
+    activityId: string,
+    transition: string
+  ): Promise<string>;
+  /** `metric` / `range` are `RollaMetric` / `RollaDetailRange` names. */
+  openMetricDetail(
+    config: Object,
+    metric: string,
+    range: string,
+    transition: string
+  ): Promise<string>;
+  /** `score` / `range` are `RollaScore` / `RollaDetailRange` names. */
+  openScoreDetail(
+    config: Object,
+    score: string,
+    range: string,
+    transition: string
+  ): Promise<string>;
 
   /**
    * Notification taps, resolved natively: `{ kind: 'none' }` when there is no

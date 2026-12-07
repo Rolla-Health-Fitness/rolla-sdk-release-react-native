@@ -40,6 +40,9 @@ jest.mock('react-native', () => {
     })),
     getPairedBandInfo: jest.fn(async () => ({ status: 'noBandPaired' })),
     openScreen: jest.fn(async () => 'opened'),
+    openActivityReview: jest.fn(async () => 'opened'),
+    openMetricDetail: jest.fn(async () => 'opened'),
+    openScoreDetail: jest.fn(async () => 'opened'),
     getDataSources: jest.fn(async () => ({ sources: [] })),
     connectDataSource: jest.fn(async () => ({
       source: 'garmin',
@@ -105,6 +108,9 @@ type MockedReactNative = {
     clearSession: jest.Mock;
     syncHealthData: jest.Mock;
     openScreen: jest.Mock;
+    openActivityReview: jest.Mock;
+    openMetricDetail: jest.Mock;
+    openScoreDetail: jest.Mock;
     getDataSources: jest.Mock;
     connectDataSource: jest.Mock;
     disconnectDataSource: jest.Mock;
@@ -363,6 +369,69 @@ describe('headless and navigation entry points', () => {
       CONFIG,
       'insights',
       'fade'
+    );
+  });
+
+  it('opens the activities screen', async () => {
+    await Rolla.openScreen(CONFIG, 'activities');
+    expect(rn.__native.openScreen).toHaveBeenLastCalledWith(
+      CONFIG,
+      'activities',
+      'default'
+    );
+  });
+
+  it('opens an activity review and resolves notFound as native answers it', async () => {
+    rn.__native.openActivityReview.mockResolvedValueOnce('notFound');
+    await expect(Rolla.openActivityReview(CONFIG, 'act-42')).resolves.toBe(
+      'notFound'
+    );
+    expect(rn.__native.openActivityReview).toHaveBeenLastCalledWith(
+      CONFIG,
+      'act-42',
+      'default'
+    );
+
+    await Rolla.openActivityReview(CONFIG, 'act-43', { transition: 'fade' });
+    expect(rn.__native.openActivityReview).toHaveBeenLastCalledWith(
+      CONFIG,
+      'act-43',
+      'fade'
+    );
+  });
+
+  it('opens metric and score details on the day range unless one is given', async () => {
+    await Rolla.openMetricDetail(CONFIG, 'restingHeartRate');
+    expect(rn.__native.openMetricDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'restingHeartRate',
+      'day',
+      'default'
+    );
+    await Rolla.openMetricDetail(CONFIG, 'steps', {
+      range: 'thirtyDays',
+      transition: 'fade',
+    });
+    expect(rn.__native.openMetricDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'steps',
+      'thirtyDays',
+      'fade'
+    );
+
+    await Rolla.openScoreDetail(CONFIG, 'readiness');
+    expect(rn.__native.openScoreDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'readiness',
+      'day',
+      'default'
+    );
+    await Rolla.openScoreDetail(CONFIG, 'health', { range: 'year' });
+    expect(rn.__native.openScoreDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'health',
+      'year',
+      'default'
     );
   });
 });

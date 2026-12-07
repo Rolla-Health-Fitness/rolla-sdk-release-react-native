@@ -457,6 +457,9 @@ A value the SDK does not know — a misspelled module name, an unparsable color,
 | `Rolla.startHistoricalImport(config, source)` | Starts the offered historical import after the member accepted your offer. Resolves with the terminal `RollaHistoricalImportProgress`. |
 | `Rolla.skipHistoricalImport(config, source)` | Declines the offered historical import. Resolves with `{ succeeded, error?, message? }`. |
 | `Rolla.openScreen(config, screen, options?)` | Opens the SDK UI directly on a screen. Resolves with a `RollaOpenScreenStatus` — see [Opening a screen](#opening-a-screen). |
+| `Rolla.openActivityReview(config, activityId, options?)` | Opens one workout's review. Resolves with a `RollaOpenScreenStatus`, `'notFound'` included. |
+| `Rolla.openMetricDetail(config, metric, { range?, transition? })` | Opens a health metric's detail page on a range (default `'day'`). Resolves with a `RollaOpenScreenStatus`. |
+| `Rolla.openScoreDetail(config, score, { range?, transition? })` | Opens a score's detail page on a range (default `'day'`). Resolves with a `RollaOpenScreenStatus`. |
 | `Rolla.getInitialNotificationTarget()` | The Rolla notification tap that launched or resumed the app, or `null`. Clears on read — see [Notification taps](#notification-taps). |
 | `Rolla.notificationTarget(payload)` | Resolves a notification payload your own notification handling received; `null` when it is not Rolla's. |
 | `Rolla.addListener(event, fn)` | Subscribe to any event in the table below. |
@@ -569,10 +572,26 @@ const sub = Rolla.addListener('onHistoricalImportProgress', (p) => {
 ```ts
 const status = await Rolla.openScreen(config, 'goals', { transition: 'fade' });
 // 'opened' | 'notInitialized' | 'screenDisabled' | 'blockedByGate'
-// | 'uiUnavailable' | 'superseded' | 'unknownError'
+// | 'uiUnavailable' | 'superseded' | 'notFound' | 'unknownError'
+
+// One workout's review, by its backend id as the Rolla API returns it.
+await Rolla.openActivityReview(config, activityId);
+
+// A metric or score detail page on a range (default 'day'); the user can switch it there.
+await Rolla.openMetricDetail(config, 'restingHeartRate', { range: 'thirtyDays' });
+await Rolla.openScoreDetail(config, 'readiness');
 ```
 
-Screens: `'home' | 'activityHistory' | 'goals' | 'insights' | 'nutrition' | 'resume'`. `'insights'` and `'nutrition'` resolve as `'screenDisabled'` when their module is in `disabledModules`. The SDK UI is presented first when needed; an already-presented UI navigates in place. The opened screen becomes the SDK's root, so back returns to your app. Close events arrive through `onClose`, exactly like a `show()`.
+Screens: `'home' | 'activities' | 'activityHistory' | 'goals' | 'insights' | 'nutrition' | 'resume'`. `'activities'` is the dashboard of the user's workouts. `'insights'` and `'nutrition'` resolve as `'screenDisabled'` when their module is in `disabledModules`. The SDK UI is presented first when needed; an already-presented UI navigates in place. The opened screen becomes the SDK's root, so back returns to your app. Close events arrive through `onClose`, exactly like a `show()`.
+
+`openActivityReview`, `openMetricDetail` and `openScoreDetail` behave exactly like `openScreen` and take the same `{ transition }` option; the detail calls also take `range`.
+
+- `openActivityReview` looks the workout up on the device first, then on the backend. If the workout isn't the user's or can't be loaded (for example offline and not on the device), it resolves as `'notFound'`, the only call that does. On a warm engine nothing is shown then.
+- Metrics: `'steps' | 'activeCalories' | 'activePoints' | 'moveHours' | 'sleep' | 'restingHeartRate' | 'hrv'`.
+- Scores: `'health' | 'activity' | 'readiness' | 'steps' | 'moveHours' | 'activePoints' | 'sleep' | 'restingHeartRate' | 'hrv'`.
+- Ranges: `'day' | 'sevenDays' | 'thirtyDays' | 'year'` (today, or the last 7 days, 30 days or year including today).
+
+An unknown screen, metric, score or range rejects with `INVALID_CONFIG`.
 
 What happens when the SDK UI is hidden depends on the engine. On a **warm** engine (after any earlier `show()`, `warmUpEngine()` or headless call) the SDK navigates first and presents only when the status is `'opened'`; every other status leaves it hidden and tells you why. On a **cold** engine it has to present before it can navigate, so it opens behind its loader and a failure such as `'screenDisabled'` leaves it on Home. Call `warmUpEngine(config)` right after login to avoid the cold path. Status meanings and the per-screen rules: [Host-Driven Navigation](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/10-api-reference.md#host-driven-navigation) (iOS) / [Android](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/08-api-reference.md#host-driven-navigation).
 

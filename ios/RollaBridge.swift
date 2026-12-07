@@ -426,14 +426,70 @@ public class RollaBridge: NSObject {
     presenter: UIViewController,
     completion: @escaping (String?, NSError?) -> Void
   ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      let screen = try RollaConfigurationParser.parse(screenName, as: "screen", RollaScreen.init(rawValue:))
+      return { $0.openScreen(screen, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  @objc public func openActivityReview(
+    config: [String: Any],
+    activityId: String,
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void
+  ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      { $0.openActivityReview(activityId: activityId, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  @objc public func openMetricDetail(
+    config: [String: Any],
+    metric metricName: String,
+    range rangeName: String,
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void
+  ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      let metric = try RollaConfigurationParser.parse(metricName, as: "metric", RollaMetric.init(rawValue:))
+      let range = try RollaConfigurationParser.parse(rangeName, as: "range", RollaDetailRange.init(rawValue:))
+      return { $0.openMetricDetail(metric, range: range, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  @objc public func openScoreDetail(
+    config: [String: Any],
+    score scoreName: String,
+    range rangeName: String,
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void
+  ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      let score = try RollaConfigurationParser.parse(scoreName, as: "score", RollaScore.init(rawValue:))
+      let range = try RollaConfigurationParser.parse(rangeName, as: "range", RollaDetailRange.init(rawValue:))
+      return { $0.openScoreDetail(score, range: range, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  private typealias OpenCall = (Rolla, UIViewController, RollaTransition, @escaping (RollaOpenScreenStatus) -> Void) -> Void
+
+  /// Shared body of the open entry points. `target` parses the call's own
+  /// arguments (throwing `INVALID_CONFIG`) and returns the SDK call to make.
+  private func open(
+    config: [String: Any],
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void,
+    target: () throws -> OpenCall
+  ) {
     let instance: Rolla
-    let screen: RollaScreen
     let transition: RollaTransition
+    let call: OpenCall
     do {
-      guard let parsedScreen = RollaScreen(rawValue: screenName) else {
-        throw RollaBridgeError.invalidConfig("Unknown screen '\(screenName)'.")
-      }
-      screen = parsedScreen
+      call = try target()
       transition = try RollaConfigurationParser.transition(named: transitionName)
       instance = try makeInstance(config: config)
     } catch {
@@ -447,7 +503,7 @@ public class RollaBridge: NSObject {
     if presents {
       presentingInstances.append(instance)
     }
-    instance.openScreen(screen, from: presenter, transition: transition) { [weak self] status in
+    call(instance, presenter, transition) { [weak self] status in
       if presents, !instance.isPresenting {
         self?.forgetPresentation(of: instance)
       }
@@ -989,10 +1045,15 @@ private enum RollaConfigurationParser {
   }
 
   static func dataSource(named name: String) throws -> RollaDataSource {
-    guard let source = RollaDataSource(rawValue: name) else {
-      throw RollaBridgeError.invalidConfig("Unknown data source '\(name)'.")
+    try parse(name, as: "data source", RollaDataSource.init(rawValue:))
+  }
+
+  /// A call argument naming an SDK enum case; an unknown name is `INVALID_CONFIG`.
+  static func parse<T>(_ name: String, as label: String, _ make: (String) -> T?) throws -> T {
+    guard let value = make(name) else {
+      throw RollaBridgeError.invalidConfig("Unknown \(label) '\(name)'.")
     }
-    return source
+    return value
   }
 
   static func branding(from dict: [String: Any]) throws -> RollaBranding {

@@ -475,11 +475,13 @@ export interface RollaPrimarySourceChanged {
 // Navigation and notifications
 
 /**
- * SDK screens `Rolla.openScreen()` can open. `'resume'` presents the SDK as the
- * user left it. `'insights'` and `'nutrition'` resolve as `'screenDisabled'`
- * when their module is in `disabledModules`.
+ * SDK screens `Rolla.openScreen()` can open. `'activities'` is the dashboard
+ * of the user's workouts. `'resume'` presents the SDK as the user left it.
+ * `'insights'` and `'nutrition'` resolve as `'screenDisabled'` when their
+ * module is in `disabledModules`.
  */
 export type RollaScreen =
+  | 'activities'
   | 'activityHistory'
   | 'goals'
   | 'home'
@@ -487,6 +489,13 @@ export type RollaScreen =
   | 'nutrition'
   | 'resume';
 
+/**
+ * How an open call (`openScreen`, `openActivityReview`, `openMetricDetail`,
+ * `openScoreDetail`) ended. `'notFound'` is answered only by
+ * `openActivityReview()`: the workout is not the user's or could not be loaded
+ * (not on the device and not returned by the backend, e.g. offline), and
+ * nothing was opened.
+ */
 export type RollaOpenScreenStatus =
   | 'opened'
   | 'notInitialized'
@@ -494,11 +503,46 @@ export type RollaOpenScreenStatus =
   | 'blockedByGate'
   | 'uiUnavailable'
   | 'superseded'
+  | 'notFound'
   | 'unknownError';
 
 export interface RollaOpenScreenOptions {
   /** Presentation animation when the call has to present the SDK UI first. Default `'default'`. */
   transition?: RollaTransition;
+}
+
+/** Health metrics whose detail page `Rolla.openMetricDetail()` opens. */
+export type RollaMetric =
+  | 'steps'
+  | 'activeCalories'
+  | 'activePoints'
+  | 'moveHours'
+  | 'sleep'
+  | 'restingHeartRate'
+  | 'hrv';
+
+/** Scores whose detail page `Rolla.openScoreDetail()` opens. */
+export type RollaScore =
+  | 'health'
+  | 'activity'
+  | 'readiness'
+  | 'steps'
+  | 'moveHours'
+  | 'activePoints'
+  | 'sleep'
+  | 'restingHeartRate'
+  | 'hrv';
+
+/**
+ * The period a metric or score detail page opens on; the user can switch it
+ * on the page. `'day'` is today; the others are the last 7 days, 30 days or
+ * year, today included.
+ */
+export type RollaDetailRange = 'day' | 'sevenDays' | 'thirtyDays' | 'year';
+
+export interface RollaDetailOptions extends RollaOpenScreenOptions {
+  /** The period the page opens on. Default `'day'`. */
+  range?: RollaDetailRange;
 }
 
 /**

@@ -37,6 +37,10 @@ import com.rolla.sdk.wrapper.features.datasources.RollaHistoricalImportInfo
 import com.rolla.sdk.wrapper.features.datasources.RollaHistoricalImportProgress
 import com.rolla.sdk.wrapper.features.goals.RollaGoalInfo
 import com.rolla.sdk.wrapper.features.goals.RollaGoalsChanged
+import com.rolla.sdk.wrapper.features.navigation.RollaDetailRange
+import com.rolla.sdk.wrapper.features.navigation.RollaMetric
+import com.rolla.sdk.wrapper.features.navigation.RollaOpenScreenStatus
+import com.rolla.sdk.wrapper.features.navigation.RollaScore
 import com.rolla.sdk.wrapper.features.navigation.RollaScreen
 import com.rolla.sdk.wrapper.features.notifications.RollaNotificationTarget
 import com.rolla.sdk.wrapper.features.profile.RollaProfileUpdated
@@ -361,27 +365,84 @@ class RollaWrapperModule(reactContext: ReactApplicationContext) :
     // region Navigation and notifications
 
     override fun openScreen(config: ReadableMap, screen: String, transition: String, promise: Promise) {
-        val activity = reactApplicationContext.currentActivity
-            ?: return promise.reject("NO_ACTIVITY", "RollaWrapper.openScreen requires a foreground activity.")
-
-        UiThreadUtil.runOnUiThread {
-            val rollaScreen = RollaScreen.entries.firstOrNull { it.rawValue == screen }
-            if (rollaScreen == null) {
-                promise.reject("INVALID_CONFIG", "Unknown screen '$screen'.")
-                return@runOnUiThread
-            }
-            val rollaTransition = try {
-                RollaConfigurationParser.transition(transition)
-            } catch (e: IllegalArgumentException) {
-                promise.reject("INVALID_CONFIG", e.message ?: "Invalid transition.", e)
-                return@runOnUiThread
-            }
-            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
-            instance.openScreen(activity, rollaScreen, rollaTransition) { status ->
-                promise.resolve(status.rawValue)
+        open("openScreen", config, transition, promise) {
+            val rollaScreen = parse(screen, "screen", RollaScreen.entries) { it.rawValue }
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openScreen(activity, rollaScreen, rollaTransition, callback)
             }
         }
     }
+
+    override fun openActivityReview(config: ReadableMap, activityId: String, transition: String, promise: Promise) {
+        open("openActivityReview", config, transition, promise) {
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openActivityReview(activity, activityId, rollaTransition, callback)
+            }
+        }
+    }
+
+    override fun openMetricDetail(
+        config: ReadableMap,
+        metric: String,
+        range: String,
+        transition: String,
+        promise: Promise
+    ) {
+        open("openMetricDetail", config, transition, promise) {
+            val rollaMetric = parse(metric, "metric", RollaMetric.entries) { it.rawValue }
+            val rollaRange = parse(range, "range", RollaDetailRange.entries) { it.rawValue }
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openMetricDetail(activity, rollaMetric, rollaRange, rollaTransition, callback)
+            }
+        }
+    }
+
+    override fun openScoreDetail(
+        config: ReadableMap,
+        score: String,
+        range: String,
+        transition: String,
+        promise: Promise
+    ) {
+        open("openScoreDetail", config, transition, promise) {
+            val rollaScore = parse(score, "score", RollaScore.entries) { it.rawValue }
+            val rollaRange = parse(range, "range", RollaDetailRange.entries) { it.rawValue }
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openScoreDetail(activity, rollaScore, rollaRange, rollaTransition, callback)
+            }
+        }
+    }
+
+    /**
+     * Shared body of the open entry points. [target] parses the call's own
+     * arguments (throwing [IllegalArgumentException], surfaced as
+     * `INVALID_CONFIG`) and returns the SDK call to make.
+     */
+    private fun open(
+        method: String,
+        config: ReadableMap,
+        transition: String,
+        promise: Promise,
+        target: () -> (Rolla, Activity, RollaTransition, (RollaOpenScreenStatus) -> Unit) -> Unit,
+    ) {
+        val activity = reactApplicationContext.currentActivity
+            ?: return promise.reject("NO_ACTIVITY", "RollaWrapper.$method requires a foreground activity.")
+
+        UiThreadUtil.runOnUiThread {
+            val (call, rollaTransition) = try {
+                target() to RollaConfigurationParser.transition(transition)
+            } catch (e: IllegalArgumentException) {
+                promise.reject("INVALID_CONFIG", e.message ?: "Invalid $method arguments.", e)
+                return@runOnUiThread
+            }
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            call(instance, activity, rollaTransition) { status -> promise.resolve(status.rawValue) }
+        }
+    }
+
+    private fun <T> parse(name: String, label: String, entries: List<T>, rawValue: (T) -> String): T =
+        entries.firstOrNull { rawValue(it) == name }
+            ?: throw IllegalArgumentException("Unknown $label '$name'.")
 
     /**
      * The queued tap first, otherwise the tap that launched the current

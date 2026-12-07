@@ -34,6 +34,8 @@ static NSArray<NSString *> *RollaObservationalEvents(void) {
     @"onGoalsChanged",
     @"onProfileUpdated",
     @"onAccessChanged",
+    @"onDataSourceConnectFinished",
+    @"onHistoricalImportProgress",
   ];
 }
 
@@ -291,6 +293,83 @@ static void RollaReject(RCTPromiseRejectBlock reject, NSError *error, NSString *
         resolve(result);
       }
     }];
+  });
+}
+
+#pragma mark - NativeRollaWrapperSpec: data sources
+
+/// Resolves a data-source call's typed result, or rejects with the code the
+/// Swift side attached (`INVALID_CONFIG`, or the SDK's `RollaError.code`).
+static void (^RollaSettle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock reject))(NSDictionary *_Nullable, NSError *_Nullable) {
+  return ^(NSDictionary *_Nullable result, NSError *_Nullable error) {
+    if (error != nil) {
+      RollaReject(reject, error, @"UNKNOWN");
+    } else {
+      resolve(result);
+    }
+  };
+}
+
+- (void)getDataSources:(NSDictionary *)config
+               resolve:(RCTPromiseResolveBlock)resolve
+                reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge getDataSourcesWithConfig:config completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)connectDataSource:(NSDictionary *)config
+                   source:(NSString *)source
+             setAsPrimary:(BOOL)setAsPrimary
+                  resolve:(RCTPromiseResolveBlock)resolve
+                   reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge connectDataSourceWithConfig:config
+                                           source:source
+                                     setAsPrimary:setAsPrimary
+                                       completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)disconnectDataSource:(NSDictionary *)config
+                      source:(NSString *)source
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge disconnectDataSourceWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)setPrimaryDataSource:(NSDictionary *)config
+                      source:(NSString *)source
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge setPrimaryDataSourceWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)startHistoricalImport:(NSDictionary *)config
+                       source:(NSString *)source
+                      resolve:(RCTPromiseResolveBlock)resolve
+                       reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge startHistoricalImportWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)skipHistoricalImport:(NSDictionary *)config
+                      source:(NSString *)source
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge skipHistoricalImportWithConfig:config source:source completion:RollaSettle(resolve, reject)];
   });
 }
 

@@ -29,6 +29,12 @@ import com.rolla.sdk.wrapper.features.activity.RollaStartedActivity
 import com.rolla.sdk.wrapper.features.band.RollaBandInfo
 import com.rolla.sdk.wrapper.features.band.RollaBatteryResult
 import com.rolla.sdk.wrapper.features.band.RollaPairedBandResult
+import com.rolla.sdk.wrapper.features.datasources.RollaConnectResult
+import com.rolla.sdk.wrapper.features.datasources.RollaDataSourceActionResult
+import com.rolla.sdk.wrapper.features.datasources.RollaDataSourceInfo
+import com.rolla.sdk.wrapper.features.datasources.RollaDataSourcesStatus
+import com.rolla.sdk.wrapper.features.datasources.RollaHistoricalImportInfo
+import com.rolla.sdk.wrapper.features.datasources.RollaHistoricalImportProgress
 import com.rolla.sdk.wrapper.features.goals.RollaGoalInfo
 import com.rolla.sdk.wrapper.features.goals.RollaGoalsChanged
 import com.rolla.sdk.wrapper.features.navigation.RollaScreen
@@ -42,6 +48,7 @@ import com.rolla.sdk.wrapper.features.sync.RollaSyncStreamResult
 import com.rolla.sdk.wrapper.features.sync.RollaSyncedHealthData
 import com.rolla.sdk.wrapper.features.sync.RollaSyncedSamples
 import com.rolla.sdk.wrapper.features.sync.RollaSyncedStreamSummary
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Date
 
@@ -261,6 +268,96 @@ class RollaWrapperModule(reactContext: ReactApplicationContext) :
 
     // endregion
 
+    // region Data sources
+
+    override fun getDataSources(config: ReadableMap, promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            instance.getDataSources(reactApplicationContext) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    /**
+     * The SDK runs the connect in its own transparent activity started from the
+     * one on screen, which the Health Connect permission screen and the in-app
+     * sign-in need.
+     */
+    override fun connectDataSource(config: ReadableMap, source: String, setAsPrimary: Boolean, promise: Promise) {
+        val activity = reactApplicationContext.currentActivity
+            ?: return promise.reject("NO_ACTIVITY", "RollaWrapper.connectDataSource requires a foreground activity.")
+
+        UiThreadUtil.runOnUiThread {
+            val dataSource = dataSourceOrReject(source, promise) ?: return@runOnUiThread
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            instance.connectDataSource(activity, dataSource, setAsPrimary) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    override fun disconnectDataSource(config: ReadableMap, source: String, promise: Promise) {
+        runDataSourceAction(config, source, promise) { instance, dataSource, callback ->
+            instance.disconnectDataSource(reactApplicationContext, dataSource, callback)
+        }
+    }
+
+    override fun setPrimaryDataSource(config: ReadableMap, source: String, promise: Promise) {
+        runDataSourceAction(config, source, promise) { instance, dataSource, callback ->
+            instance.setPrimaryDataSource(reactApplicationContext, dataSource, callback)
+        }
+    }
+
+    override fun skipHistoricalImport(config: ReadableMap, source: String, promise: Promise) {
+        runDataSourceAction(config, source, promise) { instance, dataSource, callback ->
+            instance.skipHistoricalImport(reactApplicationContext, dataSource, callback)
+        }
+    }
+
+    override fun startHistoricalImport(config: ReadableMap, source: String, promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            val dataSource = dataSourceOrReject(source, promise) ?: return@runOnUiThread
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            instance.startHistoricalImport(reactApplicationContext, dataSource) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    /**
+     * The disconnect, set-primary and skip calls share one shape: a source in,
+     * a [RollaDataSourceActionResult] out.
+     */
+    private fun runDataSourceAction(
+        config: ReadableMap,
+        source: String,
+        promise: Promise,
+        call: (Rolla, RollaDataSource, (Result<RollaDataSourceActionResult>) -> Unit) -> Unit,
+    ) {
+        UiThreadUtil.runOnUiThread {
+            val dataSource = dataSourceOrReject(source, promise) ?: return@runOnUiThread
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            call(instance, dataSource) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    private fun dataSourceOrReject(name: String, promise: Promise): RollaDataSource? {
+        val source = RollaDataSource.entries.firstOrNull { it.rawValue == name }
+        if (source == null) {
+            promise.reject("INVALID_CONFIG", "Unknown data source '$name'.")
+        }
+        return source
+    }
+
+    // endregion
+
     // region Navigation and notifications
 
     override fun openScreen(config: ReadableMap, screen: String, transition: String, promise: Promise) {
@@ -461,6 +558,14 @@ class RollaWrapperModule(reactContext: ReactApplicationContext) :
         override fun onAccessChanged(rolla: Rolla, status: RollaAccessStatus) {
             emit("onAccessChanged", RollaPayloadEncoder.encode(status))
         }
+
+        override fun onDataSourceConnectFinished(rolla: Rolla, result: RollaConnectResult) {
+            emit("onDataSourceConnectFinished", RollaPayloadEncoder.encode(result))
+        }
+
+        override fun onHistoricalImportProgress(rolla: Rolla, progress: RollaHistoricalImportProgress) {
+            emit("onHistoricalImportProgress", RollaPayloadEncoder.encode(progress))
+        }
     }
 
     private fun encodeReason(reason: RollaCloseReason): WritableMap {
@@ -636,6 +741,62 @@ private object RollaPayloadEncoder {
         putBoolean("isLocked", status.isLocked)
     }
 
+    fun encode(status: RollaDataSourcesStatus): WritableMap = Arguments.createMap().apply {
+        status.primarySource?.let { putString("primarySource", it.rawValue) }
+        putArray("sources", Arguments.createArray().also { array ->
+            status.sources.forEach { array.pushMap(encode(it)) }
+        })
+        status.error?.let { putString("error", it.rawValue) }
+        status.message?.let { putString("message", it) }
+    }
+
+    fun encode(info: RollaDataSourceInfo): WritableMap = Arguments.createMap().apply {
+        putString("source", info.source.rawValue)
+        putBoolean("isAvailable", info.isAvailable)
+        putBoolean("isConnected", info.isConnected)
+        putBoolean("isPrimary", info.isPrimary)
+        info.connectedAt?.let { putString("connectedAt", iso(it)) }
+        info.lastSyncAt?.let { putString("lastSyncAt", iso(it)) }
+        info.historicalImport?.let { putMap("historicalImport", encode(it)) }
+    }
+
+    fun encode(info: RollaHistoricalImportInfo): WritableMap = Arguments.createMap().apply {
+        putString("state", info.state.rawValue)
+        info.from?.let { putString("from", iso(it)) }
+        info.to?.let { putString("to", iso(it)) }
+        putBoolean("canStart", info.canStart)
+        info.errorCode?.let { putString("errorCode", it) }
+    }
+
+    fun encode(result: RollaConnectResult): WritableMap = Arguments.createMap().apply {
+        putString("source", result.source.rawValue)
+        putString("outcome", result.outcome.rawValue)
+        result.error?.let { putString("error", it.rawValue) }
+        result.message?.let { putString("message", it) }
+        putBoolean("isPrimary", result.isPrimary)
+        putBoolean("exerciseRoutePermissionMissing", result.exerciseRoutePermissionMissing)
+    }
+
+    fun encode(result: RollaDataSourceActionResult): WritableMap = Arguments.createMap().apply {
+        putBoolean("succeeded", result.succeeded)
+        result.error?.let { putString("error", it.rawValue) }
+        result.message?.let { putString("message", it) }
+    }
+
+    fun encode(progress: RollaHistoricalImportProgress): WritableMap = Arguments.createMap().apply {
+        putString("source", progress.source.rawValue)
+        putString("phase", progress.phase.rawValue)
+        progress.stage?.let { putString("stage", it.rawValue) }
+        progress.stageIndex?.let { putInt("stageIndex", it) }
+        progress.stageCount?.let { putInt("stageCount", it) }
+        putDouble("fraction", progress.fraction)
+        progress.from?.let { putString("from", iso(it)) }
+        progress.to?.let { putString("to", iso(it)) }
+        putBoolean("anyDataImported", progress.anyDataImported)
+        progress.error?.let { putString("error", it.rawValue) }
+        progress.message?.let { putString("message", it) }
+    }
+
     fun encode(update: RollaProfileUpdated): WritableMap = Arguments.createMap().apply {
         // The SDK hands over Flutter-codec values (numbers, strings, lists,
         // maps, null); anything else is passed on as its string form.
@@ -656,7 +817,9 @@ private object RollaPayloadEncoder {
         }
     }
 
-    private fun iso(date: Date): String = DateTimeFormatter.ISO_INSTANT.format(date.toInstant())
+    private fun iso(date: Date): String = iso(date.toInstant())
+
+    private fun iso(instant: Instant): String = DateTimeFormatter.ISO_INSTANT.format(instant)
 
     private fun <T> List<T>.toArray(fill: WritableMap.(T) -> Unit): WritableArray =
         Arguments.createArray().also { array ->
@@ -730,6 +893,7 @@ private object RollaConfigurationParser {
             showGoalsSection = map.getBooleanOrNull("showGoalsSection") ?: false,
             oauthCallbackScheme = map.getStringOrNull("oauthCallbackScheme"),
             showAddButton = map.getBooleanOrNull("showAddButton") ?: true,
+            showDataSourceScreens = map.getBooleanOrNull("showDataSourceScreens") ?: true,
         )
     }
 

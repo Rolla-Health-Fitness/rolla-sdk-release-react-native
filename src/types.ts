@@ -143,6 +143,14 @@ export interface RollaConfiguration {
    */
   showAddButton?: boolean;
   /**
+   * Whether the SDK UI shows its own data-source screens: the Connections
+   * page, the data-source picker and gate, and the historical import offer.
+   * Default `true`. Set `false` when your app connects sources and offers the
+   * import itself through `Rolla.connectDataSource()` and
+   * `Rolla.startHistoricalImport()`. Rolla band pairing is not affected.
+   */
+  showDataSourceScreens?: boolean;
+  /**
    * Custom URL scheme the Rolla backend redirects to at the end of the Garmin
    * and Oura sign-in. Must match the `app_scheme` Rolla configures for your
    * partner; on Android the same scheme must also be registered on
@@ -532,6 +540,232 @@ export interface RollaAccessStatus {
   isLocked: boolean;
 }
 
+// Data sources
+
+/**
+ * Why a data-source call or a historical import did not succeed. Typed so your
+ * app can word each case its own way; the `message` next to it is English
+ * diagnostic text, not copy for the member.
+ *  - `'notInitialized'` — the SDK has no session yet.
+ *  - `'unsupportedSource'` — the source cannot be driven from your UI (the Rolla band).
+ *  - `'sourceDisabled'` — the source is in `disabledDataSources`.
+ *  - `'notAvailable'` — the source does not exist on this platform or device
+ *    (Health Connect on iOS, Apple Health on Android, Health Connect not installed).
+ *  - `'permissionDenied'` — the member did not grant the health permissions.
+ *  - `'providerError'` — Garmin, Oura, Apple Health or Health Connect reported an error.
+ *  - `'invalidRequest'` — the backend refused the request as invalid.
+ *  - `'browserUnavailable'` — no browser could open the provider's sign-in page.
+ *  - `'network'` / `'server'` — no connection to, or a failure of, the Rolla backend.
+ *  - `'accessRequired'` — the member's access is locked (an access code is required).
+ *  - `'alreadyInProgress'` — a connect, or an import for this source, is already running.
+ *  - `'notConnected'` — the source is not connected for this member.
+ *  - `'importNotOffered'` — no historical import is offered for this source right now.
+ *  - `'importFailed'` — the on-device import stopped before it finished.
+ *  - `'unknown'` — anything else, including values a newer SDK sends.
+ */
+export type RollaDataSourceError =
+  | 'notInitialized'
+  | 'unsupportedSource'
+  | 'sourceDisabled'
+  | 'notAvailable'
+  | 'permissionDenied'
+  | 'providerError'
+  | 'invalidRequest'
+  | 'browserUnavailable'
+  | 'network'
+  | 'server'
+  | 'accessRequired'
+  | 'alreadyInProgress'
+  | 'notConnected'
+  | 'importNotOffered'
+  | 'importFailed'
+  | 'unknown';
+
+/**
+ * Where a source's historical import stands on the backend.
+ *  - `'notOffered'` — no import exists for this source and none can be offered.
+ *  - `'eligible'` — an import can be offered: show your offer, then call
+ *    `Rolla.startHistoricalImport()` or `Rolla.skipHistoricalImport()`.
+ *  - `'queued'` — accepted and waiting to run.
+ *  - `'running'` — running. Apple Health and Health Connect imports run in your
+ *    app, in the foreground; call `Rolla.startHistoricalImport()` again to
+ *    continue a run the app was closed during.
+ *  - `'skipped'` — the member declined; it can be offered again.
+ */
+export type RollaHistoricalImportState =
+  | 'notOffered'
+  | 'eligible'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'skipped'
+  | 'unknown';
+
+/** A connected source's historical import. Dates are ISO-8601 strings. */
+export interface RollaHistoricalImportInfo {
+  state: RollaHistoricalImportState;
+  /** Start of the window the import covers or would cover. */
+  from?: string;
+  /** End of the window the import covers or would cover. */
+  to?: string;
+  /** Whether `Rolla.startHistoricalImport()` would start or continue it. */
+  canStart: boolean;
+  /** The backend's error code for a failed import. */
+  errorCode?: string;
+}
+
+/** One external data source as the member's account sees it. Dates are ISO-8601 strings. */
+export interface RollaDataSourceInfo {
+  source: RollaDataSource;
+  /**
+   * Whether you may offer it for a new connection: supported on this platform
+   * and not in `disabledDataSources`.
+   */
+  isAvailable: boolean;
+  isConnected: boolean;
+  isPrimary: boolean;
+  connectedAt?: string;
+  lastSyncAt?: string;
+  /** Absent when the source is not connected or the backend reports no import. */
+  historicalImport?: RollaHistoricalImportInfo;
+}
+
+/** Result of `Rolla.getDataSources()`. */
+export interface RollaDataSourcesStatus {
+  /**
+   * The member's primary source; `'band'` when it is the Rolla band, absent
+   * when there is none or the read failed.
+   */
+  primarySource?: RollaDataSource;
+  /**
+   * Every external source you may offer or the member has connected, in the
+   * order the SDK's own picker uses.
+   */
+  sources: RollaDataSourceInfo[];
+  /** Present when the read failed; `sources` is then empty. */
+  error?: RollaDataSourceError;
+  /** Diagnostic text — not user-facing. */
+  message?: string;
+}
+
+/**
+ * How a `Rolla.connectDataSource()` call ended.
+ *  - `'connected'` — the source is connected for this member.
+ *  - `'cancelled'` — the member closed the provider's sign-in or the permission sheet.
+ *  - `'failed'` — the connect failed; `error` says why.
+ *  - `'openedInBrowser'` — the provider's sign-in opened in the external browser
+ *    (no `oauthCallbackScheme` configured). The connection completes there:
+ *    read `Rolla.getDataSources()` when your app is back in front.
+ */
+export type RollaConnectOutcome =
+  | 'connected'
+  | 'cancelled'
+  | 'failed'
+  | 'openedInBrowser'
+  | 'unknown';
+
+/**
+ * Result of `Rolla.connectDataSource()`, also delivered to
+ * `onDataSourceConnectFinished` listeners.
+ */
+export interface RollaConnectResult {
+  source: RollaDataSource;
+  outcome: RollaConnectOutcome;
+  /** Present when `outcome` is `'failed'`. */
+  error?: RollaDataSourceError;
+  /** Diagnostic text — not user-facing. */
+  message?: string;
+  /** Whether the source is now the member's primary source. */
+  isPrimary: boolean;
+  /**
+   * Health Connect only: the connect succeeded but the exercise route
+   * permission was not granted, so workouts come without their routes.
+   */
+  exerciseRoutePermissionMissing: boolean;
+}
+
+export interface RollaConnectDataSourceOptions {
+  /** Make the source the member's primary source once connected. Default `true`. */
+  setAsPrimary?: boolean;
+}
+
+/**
+ * Result of `Rolla.disconnectDataSource()`, `Rolla.setPrimaryDataSource()` and
+ * `Rolla.skipHistoricalImport()`.
+ */
+export interface RollaDataSourceActionResult {
+  succeeded: boolean;
+  /** Present when `succeeded` is `false`. */
+  error?: RollaDataSourceError;
+  /** Diagnostic text — not user-facing. */
+  message?: string;
+}
+
+/**
+ * One step of a historical import.
+ *  - `'started'` — the backend accepted the import; `from` and `to` carry the
+ *    window it accepted.
+ *  - `'running'` — Apple Health / Health Connect: reading and uploading; see
+ *    `stage` and `fraction`.
+ *  - `'completed'` — every stage finished.
+ *  - `'failed'` — the import was refused or stopped; `error` says why.
+ *  - `'skipped'` — the member declined the offer.
+ *  - `'cloudStarted'` — Garmin / Oura: the backend started the import; it runs
+ *    on the server and its state shows in `Rolla.getDataSources()`.
+ *
+ * Every phase but `'started'` and `'running'` is terminal: no further step
+ * follows for that run.
+ */
+export type RollaHistoricalImportPhase =
+  | 'started'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'skipped'
+  | 'cloudStarted'
+  | 'unknown';
+
+/** The kind of data an on-device import is reading, in run order. */
+export type RollaHistoricalImportStage =
+  | 'heartRate'
+  | 'hrv'
+  | 'steps'
+  | 'sleep'
+  | 'weight'
+  | 'bloodPressure'
+  | 'workouts'
+  | 'unknown';
+
+/**
+ * A historical import step: the result of `Rolla.startHistoricalImport()` (the
+ * terminal step) and the payload of `onHistoricalImportProgress` (every step).
+ * Dates are ISO-8601 strings.
+ */
+export interface RollaHistoricalImportProgress {
+  source: RollaDataSource;
+  phase: RollaHistoricalImportPhase;
+  /**
+   * The stage being read while `phase` is `'running'`, and where a failed run
+   * stopped.
+   */
+  stage?: RollaHistoricalImportStage;
+  /** Zero-based index of `stage` out of `stageCount`. */
+  stageIndex?: number;
+  stageCount?: number;
+  /** Overall progress from 0 to 1. */
+  fraction: number;
+  /** Start of the window being imported. */
+  from?: string;
+  /** End of the window being imported. */
+  to?: string;
+  /** Whether any data reached the backend (a failed run can still have imported some). */
+  anyDataImported: boolean;
+  error?: RollaDataSourceError;
+  /** Diagnostic text — not user-facing. */
+  message?: string;
+}
+
 // Events
 
 export interface RollaEventMap {
@@ -555,6 +789,18 @@ export interface RollaEventMap {
   onProfileUpdated: RollaProfileUpdated;
   /** The user's access status, when the SDK first loads it and on every change after. */
   onAccessChanged: RollaAccessStatus;
+  /**
+   * A `Rolla.connectDataSource()` call finished, with the same result its
+   * promise resolves with. Lets a screen other than the one that started the
+   * connect follow it.
+   */
+  onDataSourceConnectFinished: RollaConnectResult;
+  /**
+   * Every step of a historical import, whether your app or the SDK's own
+   * offer started it: the accepted window, each stage of an Apple Health or
+   * Health Connect import with an overall fraction, and the terminal step.
+   */
+  onHistoricalImportProgress: RollaHistoricalImportProgress;
   /** The user tapped one of the SDK's notifications while the app was running. */
   onNotificationTap: RollaNotificationTarget;
 }

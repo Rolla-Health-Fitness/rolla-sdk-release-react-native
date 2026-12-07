@@ -419,6 +419,7 @@ Every value below is passed to the native SDK verbatim. Unset optional fields ke
 | `showOptionsButton` | `boolean` | Three-dot options action in the SDK app bar. Default `true`. |
 | `showGoalsSection` | `boolean` | Goals section in the SDK UI. Default `false`. |
 | `showAddButton` | `boolean` | The add (+) button and its quick actions (start a workout, log a meal, ...). Default `true`; `false` leaves no bottom bar. |
+| `showDataSourceScreens` | `boolean` | The SDK's own data-source screens: the Connections page, the data-source picker and gate, and the historical import offer. Default `true`. Set `false` when your app connects sources and offers the import itself — see [Data sources](#data-sources). Rolla band pairing is not affected. |
 | `oauthCallbackScheme` | `string` | Optional. The custom URL scheme the Garmin and Oura sign-in redirects to, so the user returns to your app by themselves instead of switching back from the browser. Must match the `app_scheme` Rolla configures for your partner; on Android also register it on `com.linusu.flutter_web_auth_2.CallbackActivity` (see [AndroidManifest.xml](#androidmanifestxml)). Unset keeps the browser flow. |
 
 | `RollaBranding` field | Type | Notes |
@@ -449,6 +450,12 @@ A value the SDK does not know — a misspelled module name, an unparsable color,
 | `Rolla.syncHealthData(config, { includeSamples? })` | Headless sync of the user's primary data source. Resolves with a `RollaSyncResult` — see [Headless calls](#headless-calls). |
 | `Rolla.getBandBatteryLevel(config)` | Live BLE read of the paired band's battery. Resolves with `{ status, level? }`. |
 | `Rolla.getPairedBandInfo(config)` | Whether the account has a band paired, no Bluetooth involved. Resolves with `{ status, band? }`. |
+| `Rolla.getDataSources(config)` | The member's external data sources, the primary one, and each one's historical import. Resolves with a `RollaDataSourcesStatus` — see [Data sources](#data-sources). |
+| `Rolla.connectDataSource(config, source, { setAsPrimary? })` | Connects Garmin, Oura, Apple Health or Health Connect from your own UI. Resolves with a `RollaConnectResult`. |
+| `Rolla.disconnectDataSource(config, source)` | Disconnects a source. Resolves with `{ succeeded, error?, message? }`. |
+| `Rolla.setPrimaryDataSource(config, source)` | Makes a connected source primary. Resolves with `{ succeeded, error?, message? }`. |
+| `Rolla.startHistoricalImport(config, source)` | Starts the offered historical import after the member accepted your offer. Resolves with the terminal `RollaHistoricalImportProgress`. |
+| `Rolla.skipHistoricalImport(config, source)` | Declines the offered historical import. Resolves with `{ succeeded, error?, message? }`. |
 | `Rolla.openScreen(config, screen, options?)` | Opens the SDK UI directly on a screen. Resolves with a `RollaOpenScreenStatus` — see [Opening a screen](#opening-a-screen). |
 | `Rolla.getInitialNotificationTarget()` | The Rolla notification tap that launched or resumed the app, or `null`. Clears on read — see [Notification taps](#notification-taps). |
 | `Rolla.notificationTarget(payload)` | Resolves a notification payload your own notification handling received; `null` when it is not Rolla's. |
@@ -500,6 +507,62 @@ const paired = await Rolla.getPairedBandInfo(config);
 `streamResults` lists every stream the sync attempted, in upload order — heart rate, HRV, steps and sleep for the band, plus weight, blood pressure and workouts for Apple Health and Health Connect — and is empty when no stream ran (`'skipped'`, a failure before any stream started, Garmin and Oura). A stream reported `'uploaded'` has its summary in `syncedData[stream]`. `'permissionRequired'` names the missing permission in `error`; request it from your app and the stream syncs from then on — it does not change the outcome. A sync where a stream failed returns `'partial'` while new data still reached the server (`hasNewData` is `true`, `error` is the first failure) and `'failure'` when none did. `error` is diagnostic text — do not parse it. `skipReason` `'accessRequired'` is reported only to partners for whom Rolla has enabled access codes.
 
 The same `RollaSyncResult` is also delivered to `onSyncHealthDataCompleted` listeners, and `onUiSyncCompleted` carries the same `streamResults` and outcomes for syncs run by the SDK UI.
+
+### Data sources
+
+Build your own screens for connecting external sources (Garmin, Oura, Apple Health, Health Connect) and for the historical import offer and its progress, while the SDK does the work: sign-in and permissions, registering the connection, running the import. Set `showDataSourceScreens: false` so the SDK UI does not show its own versions of those screens. Pairing a Rolla band stays in the SDK UI. None of these calls presents the SDK UI, and like the other headless calls they resolve with typed results — including the failures, as `error` — and reject only on a transport failure.
+
+```ts
+const config = { ...baseConfig, showDataSourceScreens: false };
+
+// 1. Show what can be connected.
+const status = await Rolla.getDataSources(config);
+// status.primarySource?: 'band' | 'garmin' | 'oura' | 'appleHealth' | 'healthConnect'
+for (const s of status.sources) {
+  // s.source, s.isAvailable (offer it), s.isConnected, s.isPrimary,
+  // s.connectedAt?, s.lastSyncAt?, s.historicalImport?
+}
+
+// 2. Connect one: the provider's sign-in for Garmin and Oura, the permission
+//    sheet for Apple Health and Health Connect.
+const result = await Rolla.connectDataSource(config, 'garmin'); // setAsPrimary defaults to true
+switch (result.outcome) {
+  case 'connected':       break;
+  case 'cancelled':       break; // the member closed the sign-in or permission sheet
+  case 'openedInBrowser': break; // no oauthCallbackScheme: re-read getDataSources() when the app is back in front
+  case 'failed':          console.warn(result.error); break;
+}
+
+// 3. Offer the historical import when the backend has one.
+const info = (await Rolla.getDataSources(config)).sources
+  .find((s) => s.source === 'garmin')?.historicalImport;
+if (info?.state === 'eligible') {
+  // Your own offer; info.from / info.to is the window it covers.
+  if (await showImportOffer(info)) {
+    const last = await Rolla.startHistoricalImport(config, 'garmin');
+    // Garmin / Oura: last.phase === 'cloudStarted' — it runs on the server.
+  } else {
+    await Rolla.skipHistoricalImport(config, 'garmin');
+  }
+}
+```
+
+**Progress.** Apple Health and Health Connect imports run on the device, in the foreground: keep your progress screen up until the terminal step. Every step arrives as `onHistoricalImportProgress`, whether your app or the SDK's own offer started the import:
+
+```ts
+const sub = Rolla.addListener('onHistoricalImportProgress', (p) => {
+  // p.phase: 'started' | 'running' | 'completed' | 'failed' | 'skipped' | 'cloudStarted'
+  // p.stage: 'heartRate' | 'hrv' | 'steps' | 'sleep' | 'weight' | 'bloodPressure' | 'workouts'
+  // p.stageIndex / p.stageCount, p.fraction (0..1), p.anyDataImported, p.error?
+  setProgress(p.fraction);
+});
+```
+
+`startHistoricalImport()` resolves with the terminal step (`'completed'`, `'failed'`, `'skipped'` or `'cloudStarted'`). Calling it while a run for the source is going joins that run, and calling it for a run the app was closed during continues it. `onDataSourceConnectFinished` delivers every `connectDataSource()` result, so another screen can follow a connect it did not start.
+
+**Errors.** `error` is a `RollaDataSourceError` you word your own way: `'notInitialized' | 'unsupportedSource' | 'sourceDisabled' | 'notAvailable' | 'permissionDenied' | 'providerError' | 'invalidRequest' | 'browserUnavailable' | 'network' | 'server' | 'accessRequired' | 'alreadyInProgress' | 'notConnected' | 'importNotOffered' | 'importFailed' | 'unknown'`. `message` beside it is English diagnostic text, not copy for the member. A source name the wrapper does not know rejects with `INVALID_CONFIG`.
+
+**Platforms.** Apple Health exists only on iOS and Health Connect only on Android; the other one is not listed as available and connecting it fails with `'notAvailable'`. On Android, `connectDataSource()` starts the connect from the activity on screen (the Health Connect permission screen and the in-app sign-in need one) and rejects with `NO_ACTIVITY` when there is none. A Health Connect connect without the exercise route permission still succeeds, with `exerciseRoutePermissionMissing: true`.
 
 ### Opening a screen
 
@@ -572,6 +635,8 @@ Do not present the SDK from the notification handler itself: a reminder tap usua
 | `onPrimarySourceChanged` | `{ previousSource, currentSource }` — `RollaSyncSource` values. |
 | `onGoalsChanged` | `{ changedGoals, enabledGoals }` — arrays of `{ id, name, enabled }`. |
 | `onProfileUpdated` | `{ changedFields }` — the profile fields the user changed, keyed by name. |
+| `onDataSourceConnectFinished` | `RollaConnectResult` — a `connectDataSource()` call finished. See [Data sources](#data-sources). |
+| `onHistoricalImportProgress` | `RollaHistoricalImportProgress` — every step of a historical import. See [Data sources](#data-sources). |
 | `onNotificationTap` | `RollaNotificationTarget` — see [Notification taps](#notification-taps). |
 
 Dates in payloads are ISO-8601 strings; sample timestamps inside `syncedData.samples` are epoch milliseconds. The observational events are engine-scoped: they keep flowing after the SDK UI closes, for as long as the engine lives, and are delivered to whichever listeners are attached at that moment.

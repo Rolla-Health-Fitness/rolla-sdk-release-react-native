@@ -605,6 +605,9 @@ export interface RollaAccessStatus {
  *  - `'notConnected'` — the source is not connected for this member.
  *  - `'importNotOffered'` — no historical import is offered for this source right now.
  *  - `'importFailed'` — the on-device import stopped before it finished.
+ *  - `'providerCredentialsInvalid'` — Garmin or Oura cannot be connected for your app right now:
+ *    your developer keys for the provider are missing, incomplete or refused. Fix the configuration;
+ *    a retry by the member does not help until then.
  *  - `'unknown'` — anything else, including values a newer SDK sends.
  */
 export type RollaDataSourceError =
@@ -623,6 +626,7 @@ export type RollaDataSourceError =
   | 'notConnected'
   | 'importNotOffered'
   | 'importFailed'
+  | 'providerCredentialsInvalid'
   | 'unknown';
 
 /**

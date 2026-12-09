@@ -698,7 +698,10 @@ export interface RollaDataSourcesStatus {
    * order the SDK's own picker uses.
    */
   sources: RollaDataSourceInfo[];
-  /** Present when the read failed; `sources` is then empty. */
+  /**
+   * Present when the read failed; `sources` then lists the available sources
+   * with nothing connected, so a picker can still be drawn.
+   */
   error?: RollaDataSourceError;
   /** Diagnostic text — not user-facing. */
   message?: string;

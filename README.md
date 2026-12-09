@@ -454,8 +454,8 @@ A value the SDK does not know — a misspelled module name, an unparsable color,
 | `Rolla.connectDataSource(config, source, { setAsPrimary? })` | Connects Garmin, Oura, Apple Health or Health Connect from your own UI. Resolves with a `RollaConnectResult`. |
 | `Rolla.disconnectDataSource(config, source)` | Disconnects a source. Resolves with `{ succeeded, error?, message? }`. |
 | `Rolla.setPrimaryDataSource(config, source)` | Makes a connected source primary. Resolves with `{ succeeded, error?, message? }`. |
-| `Rolla.startHistoricalImport(config, source)` | Starts the offered historical import after the member accepted your offer. Resolves with the terminal `RollaHistoricalImportProgress`. |
-| `Rolla.skipHistoricalImport(config, source)` | Declines the offered historical import. Resolves with `{ succeeded, error?, message? }`. |
+| `Rolla.startHistoricalImport(config, source)` | Starts the offered historical import after the member accepted your offer; a failed one runs again. Resolves with the terminal `RollaHistoricalImportProgress`. |
+| `Rolla.skipHistoricalImport(config, source)` | Declines the offered historical import, a failed one included. Resolves with `{ succeeded, error?, message? }`. |
 | `Rolla.openScreen(config, screen, options?)` | Opens the SDK UI directly on a screen. Resolves with a `RollaOpenScreenStatus` — see [Opening a screen](#opening-a-screen). |
 | `Rolla.openActivityReview(config, activityId, options?)` | Opens one workout's review. Resolves with a `RollaOpenScreenStatus`, `'notFound'` included. |
 | `Rolla.openMetricDetail(config, metric, { range?, transition? })` | Opens a health metric's detail page on a range (default `'day'`). Resolves with a `RollaOpenScreenStatus`. |
@@ -539,8 +539,9 @@ switch (result.outcome) {
 // 3. Offer the historical import when the backend has one.
 const info = (await Rolla.getDataSources(config)).sources
   .find((s) => s.source === 'garmin')?.historicalImport;
-if (info?.state === 'eligible') {
+if (info?.canStart) {
   // Your own offer; info.from / info.to is the window it covers.
+  // info.state === 'failed' means an earlier run failed: offer it as a retry.
   if (await showImportOffer(info)) {
     const last = await Rolla.startHistoricalImport(config, 'garmin');
     // Garmin / Oura: last.phase === 'cloudStarted' — it runs on the server.
@@ -561,9 +562,11 @@ const sub = Rolla.addListener('onHistoricalImportProgress', (p) => {
 });
 ```
 
-`startHistoricalImport()` resolves with the terminal step (`'completed'`, `'failed'`, `'skipped'` or `'cloudStarted'`). Calling it while a run for the source is going joins that run, and calling it for a run the app was closed during continues it. `onDataSourceConnectFinished` delivers every `connectDataSource()` result, so another screen can follow a connect it did not start.
+`historicalImport.canStart` says when to offer an import: it is `true` for an `'eligible'` or `'skipped'` import, for a `'failed'` one (`startHistoricalImport()` runs it again over its window and `skipHistoricalImport()` declines it), and for an on-device run the app was closed during. `startHistoricalImport()` resolves with the terminal step (`'completed'`, `'failed'`, `'skipped'` or `'cloudStarted'`). Calling it while a run for the source is going joins that run, and calling it for a run the app was closed during continues it.
 
-**Errors.** `error` is a `RollaDataSourceError` you word your own way: `'notInitialized' | 'unsupportedSource' | 'sourceDisabled' | 'notAvailable' | 'permissionDenied' | 'providerError' | 'invalidRequest' | 'browserUnavailable' | 'network' | 'server' | 'accessRequired' | 'alreadyInProgress' | 'notConnected' | 'importNotOffered' | 'importFailed' | 'providerCredentialsInvalid' | 'unknown'`. `providerCredentialsInvalid` means your Garmin or Oura developer keys are missing, incomplete or refused; fix the configuration, a member retry does not help. `message` beside it is English diagnostic text, not copy for the member. A source name the wrapper does not know rejects with `INVALID_CONFIG`.
+`onDataSourceConnectFinished` delivers every `connectDataSource()` result, so another screen can follow a connect it did not start. When the system closes your app during the Garmin or Oura sign-in, that call's promise never settles; the SDK finishes the connect when its engine next starts for the same member (within an hour) and reports it to `onDataSourceConnectFinished` only, as `'connected'` or `'cancelled'`. Add that listener before the first `Rolla` call that starts the engine to hear it.
+
+**Errors.** `error` is a `RollaDataSourceError` you word your own way: `'notInitialized' | 'unsupportedSource' | 'sourceDisabled' | 'notAvailable' | 'permissionDenied' | 'providerError' | 'invalidRequest' | 'browserUnavailable' | 'network' | 'server' | 'accessRequired' | 'alreadyInProgress' | 'notConnected' | 'importNotOffered' | 'importFailed' | 'providerCredentialsInvalid' | 'unknown'`. You never supply Garmin or Oura developer keys: Rolla registers the Garmin and Oura apps for you. `providerCredentialsInvalid` means the Garmin or Oura app Rolla set up for your app is not usable right now; do not offer the member a retry, which does not help, and contact Rolla. `message` beside it is English diagnostic text, not copy for the member. A source name the wrapper does not know rejects with `INVALID_CONFIG`.
 
 **Platforms.** Apple Health exists only on iOS and Health Connect only on Android; the other one is not listed as available and connecting it fails with `'notAvailable'`. On Android, `connectDataSource()` starts the connect from the activity on screen (the Health Connect permission screen and the in-app sign-in need one) and rejects with `NO_ACTIVITY` when there is none. A Health Connect connect without the exercise route permission still succeeds, with `exerciseRoutePermissionMissing: true`.
 

@@ -606,8 +606,8 @@ export interface RollaAccessStatus {
  *  - `'importNotOffered'` — no historical import is offered for this source right now.
  *  - `'importFailed'` — the on-device import stopped before it finished.
  *  - `'providerCredentialsInvalid'` — Garmin or Oura cannot be connected for your app right now:
- *    your developer keys for the provider are missing, incomplete or refused. Fix the configuration;
- *    a retry by the member does not help until then.
+ *    the Garmin or Oura app Rolla set up for your app is not usable. Do not offer the member a
+ *    retry, which does not help; contact Rolla. You never supply Garmin or Oura keys yourself.
  *  - `'unknown'` — anything else, including values a newer SDK sends.
  */
 export type RollaDataSourceError =
@@ -638,6 +638,9 @@ export type RollaDataSourceError =
  *  - `'running'` — running. Apple Health and Health Connect imports run in your
  *    app, in the foreground; call `Rolla.startHistoricalImport()` again to
  *    continue a run the app was closed during.
+ *  - `'failed'` — stopped with an error (`errorCode` says which). It can be
+ *    offered again: `canStart` is `true`, `Rolla.startHistoricalImport()` runs
+ *    it again over its window and `Rolla.skipHistoricalImport()` declines it.
  *  - `'skipped'` — the member declined; it can be offered again.
  */
 export type RollaHistoricalImportState =
@@ -657,7 +660,11 @@ export interface RollaHistoricalImportInfo {
   from?: string;
   /** End of the window the import covers or would cover. */
   to?: string;
-  /** Whether `Rolla.startHistoricalImport()` would start or continue it. */
+  /**
+   * Whether `Rolla.startHistoricalImport()` would start, run again or continue
+   * it: `true` for an `'eligible'`, `'skipped'` or `'failed'` import and for an
+   * on-device run the app was closed during. Offer the import when it is `true`.
+   */
   canStart: boolean;
   /** The backend's error code for a failed import. */
   errorCode?: string;
@@ -841,6 +848,13 @@ export interface RollaEventMap {
    * A `Rolla.connectDataSource()` call finished, with the same result its
    * promise resolves with. Lets a screen other than the one that started the
    * connect follow it.
+   *
+   * Also delivered once, when the engine next starts for the same member
+   * within an hour, for
+   * a Garmin or Oura connect whose app was closed by the system during the
+   * sign-in (that call's promise never settled): `'connected'`, with
+   * `setAsPrimary` applied, or `'cancelled'`. Add this listener before the
+   * first `Rolla` call that starts the engine to hear it.
    */
   onDataSourceConnectFinished: RollaConnectResult;
   /**

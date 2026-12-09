@@ -469,6 +469,19 @@ describe('data sources', () => {
           isConnected: false,
           isPrimary: false,
         },
+        {
+          source: 'oura',
+          isAvailable: true,
+          isConnected: true,
+          isPrimary: false,
+          historicalImport: {
+            state: 'failed',
+            from: '2026-06-01T00:00:00.000Z',
+            to: '2026-12-01T00:00:00.000Z',
+            canStart: true,
+            errorCode: 'provider_unavailable',
+          },
+        },
       ],
     };
     rn.__native.getDataSources.mockResolvedValueOnce(status);

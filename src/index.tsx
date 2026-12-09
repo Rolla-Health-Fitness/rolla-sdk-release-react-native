@@ -328,9 +328,12 @@ export class Rolla {
    * stays in the SDK UI.
    *
    * Once connected, read `getDataSources()`: a source whose
-   * `historicalImport.state` is `'eligible'` can be offered a historical
-   * import through `startHistoricalImport()`. The result also goes to
-   * `onDataSourceConnectFinished` listeners.
+   * `historicalImport.canStart` is `true` can be offered a historical import
+   * through `startHistoricalImport()`. The result also goes to
+   * `onDataSourceConnectFinished` listeners. When the system closes the app
+   * during the Garmin or Oura sign-in, this promise never settles; the SDK
+   * finishes that connect when its engine next starts for the same member and
+   * reports it to `onDataSourceConnectFinished` only.
    */
   static connectDataSource(
     config: RollaConfiguration,
@@ -370,8 +373,9 @@ export class Rolla {
   }
 
   /**
-   * Starts the historical import the backend offers for a connected source,
-   * after the member accepted your offer.
+   * Starts the historical import the backend offers for a connected source
+   * (`historicalImport.canStart`), after the member accepted your offer. A
+   * failed import runs again over its window.
    *
    * Apple Health and Health Connect imports run on the device, in the
    * foreground: keep your progress screen up until the terminal step. Each step
@@ -392,7 +396,10 @@ export class Rolla {
     ) as Promise<RollaHistoricalImportProgress>;
   }
 
-  /** Declines the historical import offered for a source. It can be offered again. */
+  /**
+   * Declines the historical import offered for a source, a failed one
+   * included. It can be offered again.
+   */
   static skipHistoricalImport(
     config: RollaConfiguration,
     source: RollaDataSource

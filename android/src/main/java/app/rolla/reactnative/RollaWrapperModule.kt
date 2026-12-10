@@ -29,8 +29,18 @@ import com.rolla.sdk.wrapper.features.activity.RollaStartedActivity
 import com.rolla.sdk.wrapper.features.band.RollaBandInfo
 import com.rolla.sdk.wrapper.features.band.RollaBatteryResult
 import com.rolla.sdk.wrapper.features.band.RollaPairedBandResult
+import com.rolla.sdk.wrapper.features.datasources.RollaConnectResult
+import com.rolla.sdk.wrapper.features.datasources.RollaDataSourceActionResult
+import com.rolla.sdk.wrapper.features.datasources.RollaDataSourceInfo
+import com.rolla.sdk.wrapper.features.datasources.RollaDataSourcesStatus
+import com.rolla.sdk.wrapper.features.datasources.RollaHistoricalImportInfo
+import com.rolla.sdk.wrapper.features.datasources.RollaHistoricalImportProgress
 import com.rolla.sdk.wrapper.features.goals.RollaGoalInfo
 import com.rolla.sdk.wrapper.features.goals.RollaGoalsChanged
+import com.rolla.sdk.wrapper.features.navigation.RollaDetailRange
+import com.rolla.sdk.wrapper.features.navigation.RollaMetric
+import com.rolla.sdk.wrapper.features.navigation.RollaOpenScreenStatus
+import com.rolla.sdk.wrapper.features.navigation.RollaScore
 import com.rolla.sdk.wrapper.features.navigation.RollaScreen
 import com.rolla.sdk.wrapper.features.notifications.RollaNotificationTarget
 import com.rolla.sdk.wrapper.features.profile.RollaProfileUpdated
@@ -42,6 +52,7 @@ import com.rolla.sdk.wrapper.features.sync.RollaSyncStreamResult
 import com.rolla.sdk.wrapper.features.sync.RollaSyncedHealthData
 import com.rolla.sdk.wrapper.features.sync.RollaSyncedSamples
 import com.rolla.sdk.wrapper.features.sync.RollaSyncedStreamSummary
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Date
 
@@ -261,30 +272,177 @@ class RollaWrapperModule(reactContext: ReactApplicationContext) :
 
     // endregion
 
-    // region Navigation and notifications
+    // region Data sources
 
-    override fun openScreen(config: ReadableMap, screen: String, transition: String, promise: Promise) {
-        val activity = reactApplicationContext.currentActivity
-            ?: return promise.reject("NO_ACTIVITY", "RollaWrapper.openScreen requires a foreground activity.")
-
+    override fun getDataSources(config: ReadableMap, promise: Promise) {
         UiThreadUtil.runOnUiThread {
-            val rollaScreen = RollaScreen.entries.firstOrNull { it.rawValue == screen }
-            if (rollaScreen == null) {
-                promise.reject("INVALID_CONFIG", "Unknown screen '$screen'.")
-                return@runOnUiThread
-            }
-            val rollaTransition = try {
-                RollaConfigurationParser.transition(transition)
-            } catch (e: IllegalArgumentException) {
-                promise.reject("INVALID_CONFIG", e.message ?: "Invalid transition.", e)
-                return@runOnUiThread
-            }
             val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
-            instance.openScreen(activity, rollaScreen, rollaTransition) { status ->
-                promise.resolve(status.rawValue)
+            instance.getDataSources(reactApplicationContext) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
             }
         }
     }
+
+    /**
+     * The SDK runs the connect in its own transparent activity started from the
+     * one on screen, which the Health Connect permission screen and the in-app
+     * sign-in need.
+     */
+    override fun connectDataSource(config: ReadableMap, source: String, setAsPrimary: Boolean, promise: Promise) {
+        val activity = reactApplicationContext.currentActivity
+            ?: return promise.reject("NO_ACTIVITY", "RollaWrapper.connectDataSource requires a foreground activity.")
+
+        UiThreadUtil.runOnUiThread {
+            val dataSource = dataSourceOrReject(source, promise) ?: return@runOnUiThread
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            instance.connectDataSource(activity, dataSource, setAsPrimary) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    override fun disconnectDataSource(config: ReadableMap, source: String, promise: Promise) {
+        runDataSourceAction(config, source, promise) { instance, dataSource, callback ->
+            instance.disconnectDataSource(reactApplicationContext, dataSource, callback)
+        }
+    }
+
+    override fun setPrimaryDataSource(config: ReadableMap, source: String, promise: Promise) {
+        runDataSourceAction(config, source, promise) { instance, dataSource, callback ->
+            instance.setPrimaryDataSource(reactApplicationContext, dataSource, callback)
+        }
+    }
+
+    override fun skipHistoricalImport(config: ReadableMap, source: String, promise: Promise) {
+        runDataSourceAction(config, source, promise) { instance, dataSource, callback ->
+            instance.skipHistoricalImport(reactApplicationContext, dataSource, callback)
+        }
+    }
+
+    override fun startHistoricalImport(config: ReadableMap, source: String, promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            val dataSource = dataSourceOrReject(source, promise) ?: return@runOnUiThread
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            instance.startHistoricalImport(reactApplicationContext, dataSource) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    /**
+     * The disconnect, set-primary and skip calls share one shape: a source in,
+     * a [RollaDataSourceActionResult] out.
+     */
+    private fun runDataSourceAction(
+        config: ReadableMap,
+        source: String,
+        promise: Promise,
+        call: (Rolla, RollaDataSource, (Result<RollaDataSourceActionResult>) -> Unit) -> Unit,
+    ) {
+        UiThreadUtil.runOnUiThread {
+            val dataSource = dataSourceOrReject(source, promise) ?: return@runOnUiThread
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            call(instance, dataSource) { result ->
+                result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
+                    .onFailure { promise.rejectSdk(it) }
+            }
+        }
+    }
+
+    private fun dataSourceOrReject(name: String, promise: Promise): RollaDataSource? {
+        val source = RollaDataSource.entries.firstOrNull { it.rawValue == name }
+        if (source == null) {
+            promise.reject("INVALID_CONFIG", "Unknown data source '$name'.")
+        }
+        return source
+    }
+
+    // endregion
+
+    // region Navigation and notifications
+
+    override fun openScreen(config: ReadableMap, screen: String, transition: String, promise: Promise) {
+        open("openScreen", config, transition, promise) {
+            val rollaScreen = parse(screen, "screen", RollaScreen.entries) { it.rawValue }
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openScreen(activity, rollaScreen, rollaTransition, callback)
+            }
+        }
+    }
+
+    override fun openActivityReview(config: ReadableMap, activityId: String, transition: String, promise: Promise) {
+        open("openActivityReview", config, transition, promise) {
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openActivityReview(activity, activityId, rollaTransition, callback)
+            }
+        }
+    }
+
+    override fun openMetricDetail(
+        config: ReadableMap,
+        metric: String,
+        range: String,
+        transition: String,
+        promise: Promise
+    ) {
+        open("openMetricDetail", config, transition, promise) {
+            val rollaMetric = parse(metric, "metric", RollaMetric.entries) { it.rawValue }
+            val rollaRange = parse(range, "range", RollaDetailRange.entries) { it.rawValue }
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openMetricDetail(activity, rollaMetric, rollaRange, rollaTransition, callback)
+            }
+        }
+    }
+
+    override fun openScoreDetail(
+        config: ReadableMap,
+        score: String,
+        range: String,
+        transition: String,
+        promise: Promise
+    ) {
+        open("openScoreDetail", config, transition, promise) {
+            val rollaScore = parse(score, "score", RollaScore.entries) { it.rawValue }
+            val rollaRange = parse(range, "range", RollaDetailRange.entries) { it.rawValue }
+            return@open { rolla, activity, rollaTransition, callback ->
+                rolla.openScoreDetail(activity, rollaScore, rollaRange, rollaTransition, callback)
+            }
+        }
+    }
+
+    /**
+     * Shared body of the open entry points. [target] parses the call's own
+     * arguments (throwing [IllegalArgumentException], surfaced as
+     * `INVALID_CONFIG`) and returns the SDK call to make.
+     */
+    private fun open(
+        method: String,
+        config: ReadableMap,
+        transition: String,
+        promise: Promise,
+        target: () -> (Rolla, Activity, RollaTransition, (RollaOpenScreenStatus) -> Unit) -> Unit,
+    ) {
+        val activity = reactApplicationContext.currentActivity
+            ?: return promise.reject("NO_ACTIVITY", "RollaWrapper.$method requires a foreground activity.")
+
+        UiThreadUtil.runOnUiThread {
+            val (call, rollaTransition) = try {
+                target() to RollaConfigurationParser.transition(transition)
+            } catch (e: IllegalArgumentException) {
+                promise.reject("INVALID_CONFIG", e.message ?: "Invalid $method arguments.", e)
+                return@runOnUiThread
+            }
+            val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
+            call(instance, activity, rollaTransition) { status -> promise.resolve(status.rawValue) }
+        }
+    }
+
+    private fun <T> parse(name: String, label: String, entries: List<T>, rawValue: (T) -> String): T =
+        entries.firstOrNull { rawValue(it) == name }
+            ?: throw IllegalArgumentException("Unknown $label '$name'.")
 
     /**
      * The queued tap first, otherwise the tap that launched the current
@@ -461,6 +619,14 @@ class RollaWrapperModule(reactContext: ReactApplicationContext) :
         override fun onAccessChanged(rolla: Rolla, status: RollaAccessStatus) {
             emit("onAccessChanged", RollaPayloadEncoder.encode(status))
         }
+
+        override fun onDataSourceConnectFinished(rolla: Rolla, result: RollaConnectResult) {
+            emit("onDataSourceConnectFinished", RollaPayloadEncoder.encode(result))
+        }
+
+        override fun onHistoricalImportProgress(rolla: Rolla, progress: RollaHistoricalImportProgress) {
+            emit("onHistoricalImportProgress", RollaPayloadEncoder.encode(progress))
+        }
     }
 
     private fun encodeReason(reason: RollaCloseReason): WritableMap {
@@ -636,6 +802,62 @@ private object RollaPayloadEncoder {
         putBoolean("isLocked", status.isLocked)
     }
 
+    fun encode(status: RollaDataSourcesStatus): WritableMap = Arguments.createMap().apply {
+        status.primarySource?.let { putString("primarySource", it.rawValue) }
+        putArray("sources", Arguments.createArray().also { array ->
+            status.sources.forEach { array.pushMap(encode(it)) }
+        })
+        status.error?.let { putString("error", it.rawValue) }
+        status.message?.let { putString("message", it) }
+    }
+
+    fun encode(info: RollaDataSourceInfo): WritableMap = Arguments.createMap().apply {
+        putString("source", info.source.rawValue)
+        putBoolean("isAvailable", info.isAvailable)
+        putBoolean("isConnected", info.isConnected)
+        putBoolean("isPrimary", info.isPrimary)
+        info.connectedAt?.let { putString("connectedAt", iso(it)) }
+        info.lastSyncAt?.let { putString("lastSyncAt", iso(it)) }
+        info.historicalImport?.let { putMap("historicalImport", encode(it)) }
+    }
+
+    fun encode(info: RollaHistoricalImportInfo): WritableMap = Arguments.createMap().apply {
+        putString("state", info.state.rawValue)
+        info.from?.let { putString("from", iso(it)) }
+        info.to?.let { putString("to", iso(it)) }
+        putBoolean("canStart", info.canStart)
+        info.errorCode?.let { putString("errorCode", it) }
+    }
+
+    fun encode(result: RollaConnectResult): WritableMap = Arguments.createMap().apply {
+        putString("source", result.source.rawValue)
+        putString("outcome", result.outcome.rawValue)
+        result.error?.let { putString("error", it.rawValue) }
+        result.message?.let { putString("message", it) }
+        putBoolean("isPrimary", result.isPrimary)
+        putBoolean("exerciseRoutePermissionMissing", result.exerciseRoutePermissionMissing)
+    }
+
+    fun encode(result: RollaDataSourceActionResult): WritableMap = Arguments.createMap().apply {
+        putBoolean("succeeded", result.succeeded)
+        result.error?.let { putString("error", it.rawValue) }
+        result.message?.let { putString("message", it) }
+    }
+
+    fun encode(progress: RollaHistoricalImportProgress): WritableMap = Arguments.createMap().apply {
+        putString("source", progress.source.rawValue)
+        putString("phase", progress.phase.rawValue)
+        progress.stage?.let { putString("stage", it.rawValue) }
+        progress.stageIndex?.let { putInt("stageIndex", it) }
+        progress.stageCount?.let { putInt("stageCount", it) }
+        putDouble("fraction", progress.fraction)
+        progress.from?.let { putString("from", iso(it)) }
+        progress.to?.let { putString("to", iso(it)) }
+        putBoolean("anyDataImported", progress.anyDataImported)
+        progress.error?.let { putString("error", it.rawValue) }
+        progress.message?.let { putString("message", it) }
+    }
+
     fun encode(update: RollaProfileUpdated): WritableMap = Arguments.createMap().apply {
         // The SDK hands over Flutter-codec values (numbers, strings, lists,
         // maps, null); anything else is passed on as its string form.
@@ -656,7 +878,9 @@ private object RollaPayloadEncoder {
         }
     }
 
-    private fun iso(date: Date): String = DateTimeFormatter.ISO_INSTANT.format(date.toInstant())
+    private fun iso(date: Date): String = iso(date.toInstant())
+
+    private fun iso(instant: Instant): String = DateTimeFormatter.ISO_INSTANT.format(instant)
 
     private fun <T> List<T>.toArray(fill: WritableMap.(T) -> Unit): WritableArray =
         Arguments.createArray().also { array ->
@@ -730,6 +954,7 @@ private object RollaConfigurationParser {
             showGoalsSection = map.getBooleanOrNull("showGoalsSection") ?: false,
             oauthCallbackScheme = map.getStringOrNull("oauthCallbackScheme"),
             showAddButton = map.getBooleanOrNull("showAddButton") ?: true,
+            showDataSourceScreens = map.getBooleanOrNull("showDataSourceScreens") ?: true,
         )
     }
 

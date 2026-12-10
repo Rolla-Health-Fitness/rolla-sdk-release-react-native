@@ -12,6 +12,24 @@ This file is the synced copy of the Rolla SDK changelog (`rolla-sdk/CHANGELOG.md
 
 ---
 
+## 0.2.2
+
+### All platforms
+
+- **[breaking] `RollaOpenScreenStatus` gains `notFound` on all three platforms (`.notFound` in Swift, `NOT_FOUND` in Kotlin).** A Dart `switch`, Kotlin `when` or Swift `switch` that covers every case needs one for it. Only the new workout review entry point answers it.
+
+- **[breaking] `RollaScreen` gains `activities` on all three platforms (`.activities` in Swift, `ACTIVITIES` in Kotlin).** A `switch` or `when` that covers every case needs one for it.
+
+- **[feature] `openScreen(RollaScreen.activities)` opens the Activities tab, and Home shows an Activities row while the bottom navigation is hidden.** Until now a host that hid the bottom navigation, or wanted to open Activities from its own menu, had no way into it.
+
+- **[feature] Hosts can open a workout's review, a health metric's detail page or a score's detail page directly.** `openActivityReview` takes the workout's backend id as the Rolla API returns it; a workout that is not the member's, or cannot be loaded, answers `notFound` and opens nothing. `openMetricDetail` takes a `RollaMetric` (steps, active calories, Active Points, move hours, sleep, resting heart rate, HRV) and `openScoreDetail` a `RollaScore` (Health, Activity, Readiness, steps, move hours, Active Points, sleep, resting heart rate, HRV), each with an optional `RollaDetailRange` (today, 7 days, 30 days, 1 year) the page opens on. They work as `openScreen` does: Flutter `RollaSDK`, and `Rolla` on iOS and Android, which present the SDK UI first when needed; the page is the root of the SDK UI and back returns to the host app.
+
+- **[feature] Hosts can build their own screens for connecting Garmin, Oura, Apple Health and Health Connect and for the historical import offer, while the SDK does the work.** `getDataSources` reads each source's connection, which one is primary and whether a historical import can be offered; `connectDataSource` runs the provider's sign-in or the health permission and registers the connection; `disconnectDataSource`, `setPrimaryDataSource`, `startHistoricalImport` and `skipHistoricalImport` do the rest. A failed import can be offered again: `canStart` is true for it, `startHistoricalImport` runs it again and `skipHistoricalImport` declines it, and the SDK's own Import history action offers it as a retry. Every refusal is a typed `RollaDataSourceError` the host can word its own way. An Apple Health or Health Connect import runs on the device in the foreground and reports each step (stage, overall fraction, terminal result) to the new `rollaDidUpdateHistoricalImport` / `onHistoricalImportProgress` event, or the `historicalImportProgress` stream on Flutter; a connect also reports to `rollaDidFinishConnectingDataSource` / `onDataSourceConnectFinished`, or the `dataSourceConnectFinished` stream on Flutter. If the app is closed by the system while the Garmin or Oura sign-in is open, the SDK finishes that connect the next time it starts for the same member and reports it there. The new `showDataSourceScreens` option (default `true`) set to `false` hides the SDK's own Connections page, data-source picker and import offer; Rolla device pairing is not affected. Available on Flutter `RollaSDK`, and `Rolla` on iOS and Android, where `connectDataSource` takes the activity on screen.
+
+- **[improvement] General bugfixes and stability improvements.**
+
+---
+
 ## 0.2.1
 
 ### All platforms

@@ -294,6 +294,127 @@ public class RollaBridge: NSObject {
     }
   }
 
+  // MARK: - Data sources
+
+  @objc public func getDataSources(
+    config: [String: Any],
+    completion: @escaping ([String: Any]?, NSError?) -> Void
+  ) {
+    let instance: Rolla
+    do {
+      instance = try makeInstance(config: config)
+    } catch {
+      completion(nil, error as NSError)
+      return
+    }
+    instance.getDataSources { result in
+      switch result {
+      case .success(let status): completion(RollaPayloadEncoder.encode(status), nil)
+      case .failure(let error):  completion(nil, RollaBridgeError.sdk(error) as NSError)
+      }
+    }
+  }
+
+  @objc public func connectDataSource(
+    config: [String: Any],
+    source sourceName: String,
+    setAsPrimary: Bool,
+    completion: @escaping ([String: Any]?, NSError?) -> Void
+  ) {
+    let instance: Rolla
+    let source: RollaDataSource
+    do {
+      source = try RollaConfigurationParser.dataSource(named: sourceName)
+      instance = try makeInstance(config: config)
+    } catch {
+      completion(nil, error as NSError)
+      return
+    }
+    instance.connectDataSource(source, setAsPrimary: setAsPrimary) { result in
+      switch result {
+      case .success(let connect): completion(RollaPayloadEncoder.encode(connect), nil)
+      case .failure(let error):   completion(nil, RollaBridgeError.sdk(error) as NSError)
+      }
+    }
+  }
+
+  @objc public func disconnectDataSource(
+    config: [String: Any],
+    source sourceName: String,
+    completion: @escaping ([String: Any]?, NSError?) -> Void
+  ) {
+    runDataSourceAction(config: config, sourceName: sourceName, completion: completion) {
+      $0.disconnectDataSource($1, completion: $2)
+    }
+  }
+
+  @objc public func setPrimaryDataSource(
+    config: [String: Any],
+    source sourceName: String,
+    completion: @escaping ([String: Any]?, NSError?) -> Void
+  ) {
+    runDataSourceAction(config: config, sourceName: sourceName, completion: completion) {
+      $0.setPrimaryDataSource($1, completion: $2)
+    }
+  }
+
+  @objc public func skipHistoricalImport(
+    config: [String: Any],
+    source sourceName: String,
+    completion: @escaping ([String: Any]?, NSError?) -> Void
+  ) {
+    runDataSourceAction(config: config, sourceName: sourceName, completion: completion) {
+      $0.skipHistoricalImport($1, completion: $2)
+    }
+  }
+
+  @objc public func startHistoricalImport(
+    config: [String: Any],
+    source sourceName: String,
+    completion: @escaping ([String: Any]?, NSError?) -> Void
+  ) {
+    let instance: Rolla
+    let source: RollaDataSource
+    do {
+      source = try RollaConfigurationParser.dataSource(named: sourceName)
+      instance = try makeInstance(config: config)
+    } catch {
+      completion(nil, error as NSError)
+      return
+    }
+    instance.startHistoricalImport(source) { result in
+      switch result {
+      case .success(let progress): completion(RollaPayloadEncoder.encode(progress), nil)
+      case .failure(let error):    completion(nil, RollaBridgeError.sdk(error) as NSError)
+      }
+    }
+  }
+
+  /// The disconnect, set-primary and skip calls share one shape: a source in,
+  /// a `RollaDataSourceActionResult` out.
+  private func runDataSourceAction(
+    config: [String: Any],
+    sourceName: String,
+    completion: @escaping ([String: Any]?, NSError?) -> Void,
+    call: (Rolla, RollaDataSource, @escaping (Result<RollaDataSourceActionResult, RollaError>) -> Void) -> Void
+  ) {
+    let instance: Rolla
+    let source: RollaDataSource
+    do {
+      source = try RollaConfigurationParser.dataSource(named: sourceName)
+      instance = try makeInstance(config: config)
+    } catch {
+      completion(nil, error as NSError)
+      return
+    }
+    call(instance, source) { result in
+      switch result {
+      case .success(let action): completion(RollaPayloadEncoder.encode(action), nil)
+      case .failure(let error):  completion(nil, RollaBridgeError.sdk(error) as NSError)
+      }
+    }
+  }
+
   // MARK: - Navigation
 
   /// - Parameter completion: the `RollaOpenScreenStatus` raw value, or an
@@ -305,14 +426,70 @@ public class RollaBridge: NSObject {
     presenter: UIViewController,
     completion: @escaping (String?, NSError?) -> Void
   ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      let screen = try RollaConfigurationParser.parse(screenName, as: "screen", RollaScreen.init(rawValue:))
+      return { $0.openScreen(screen, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  @objc public func openActivityReview(
+    config: [String: Any],
+    activityId: String,
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void
+  ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      { $0.openActivityReview(activityId: activityId, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  @objc public func openMetricDetail(
+    config: [String: Any],
+    metric metricName: String,
+    range rangeName: String,
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void
+  ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      let metric = try RollaConfigurationParser.parse(metricName, as: "metric", RollaMetric.init(rawValue:))
+      let range = try RollaConfigurationParser.parse(rangeName, as: "range", RollaDetailRange.init(rawValue:))
+      return { $0.openMetricDetail(metric, range: range, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  @objc public func openScoreDetail(
+    config: [String: Any],
+    score scoreName: String,
+    range rangeName: String,
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void
+  ) {
+    open(config: config, transition: transitionName, presenter: presenter, completion: completion) {
+      let score = try RollaConfigurationParser.parse(scoreName, as: "score", RollaScore.init(rawValue:))
+      let range = try RollaConfigurationParser.parse(rangeName, as: "range", RollaDetailRange.init(rawValue:))
+      return { $0.openScoreDetail(score, range: range, from: $1, transition: $2, completion: $3) }
+    }
+  }
+
+  private typealias OpenCall = (Rolla, UIViewController, RollaTransition, @escaping (RollaOpenScreenStatus) -> Void) -> Void
+
+  /// Shared body of the open entry points. `target` parses the call's own
+  /// arguments (throwing `INVALID_CONFIG`) and returns the SDK call to make.
+  private func open(
+    config: [String: Any],
+    transition transitionName: String,
+    presenter: UIViewController,
+    completion: @escaping (String?, NSError?) -> Void,
+    target: () throws -> OpenCall
+  ) {
     let instance: Rolla
-    let screen: RollaScreen
     let transition: RollaTransition
+    let call: OpenCall
     do {
-      guard let parsedScreen = RollaScreen(rawValue: screenName) else {
-        throw RollaBridgeError.invalidConfig("Unknown screen '\(screenName)'.")
-      }
-      screen = parsedScreen
+      call = try target()
       transition = try RollaConfigurationParser.transition(named: transitionName)
       instance = try makeInstance(config: config)
     } catch {
@@ -326,7 +503,7 @@ public class RollaBridge: NSObject {
     if presents {
       presentingInstances.append(instance)
     }
-    instance.openScreen(screen, from: presenter, transition: transition) { [weak self] status in
+    call(instance, presenter, transition) { [weak self] status in
       if presents, !instance.isPresenting {
         self?.forgetPresentation(of: instance)
       }
@@ -467,6 +644,14 @@ extension RollaBridge: RollaDelegate {
   public func rollaDidChangeAccess(_ rolla: Rolla, status: RollaAccessStatus) {
     emit("onAccessChanged", RollaPayloadEncoder.encode(status))
   }
+
+  public func rollaDidFinishConnectingDataSource(_ rolla: Rolla, result: RollaConnectResult) {
+    emit("onDataSourceConnectFinished", RollaPayloadEncoder.encode(result))
+  }
+
+  public func rollaDidUpdateHistoricalImport(_ rolla: Rolla, progress: RollaHistoricalImportProgress) {
+    emit("onHistoricalImportProgress", RollaPayloadEncoder.encode(progress))
+  }
 }
 
 /// `RollaDelegate` ships a no-op default for every requirement, so if the SDK
@@ -491,6 +676,8 @@ private let rollaDelegateRequirementsCheck: (RollaDelegate) -> Void = { delegate
   _ = delegate.rollaDidChangeGoals(_:change:)
   _ = delegate.rollaDidUpdateProfile(_:update:)
   _ = delegate.rollaDidChangeAccess(_:status:)
+  _ = delegate.rollaDidFinishConnectingDataSource(_:result:)
+  _ = delegate.rollaDidUpdateHistoricalImport(_:progress:)
 }
 
 // MARK: - Notification taps
@@ -736,6 +923,74 @@ private enum RollaPayloadEncoder {
     return dict
   }
 
+  static func encode(_ status: RollaDataSourcesStatus) -> [String: Any] {
+    var dict: [String: Any] = ["sources": status.sources.map(encode)]
+    put(&dict, "primarySource", status.primarySource?.rawValue)
+    put(&dict, "error", status.error?.rawValue)
+    put(&dict, "message", status.message)
+    return dict
+  }
+
+  static func encode(_ info: RollaDataSourceInfo) -> [String: Any] {
+    var dict: [String: Any] = [
+      "source": info.source.rawValue,
+      "isAvailable": info.isAvailable,
+      "isConnected": info.isConnected,
+      "isPrimary": info.isPrimary,
+    ]
+    put(&dict, "connectedAt", iso(info.connectedAt))
+    put(&dict, "lastSyncAt", iso(info.lastSyncAt))
+    put(&dict, "historicalImport", info.historicalImport.map(encode))
+    return dict
+  }
+
+  static func encode(_ info: RollaHistoricalImportInfo) -> [String: Any] {
+    var dict: [String: Any] = [
+      "state": info.state.rawValue,
+      "canStart": info.canStart,
+    ]
+    put(&dict, "from", iso(info.from))
+    put(&dict, "to", iso(info.to))
+    put(&dict, "errorCode", info.errorCode)
+    return dict
+  }
+
+  static func encode(_ result: RollaConnectResult) -> [String: Any] {
+    var dict: [String: Any] = [
+      "source": result.source.rawValue,
+      "outcome": result.outcome.rawValue,
+      "isPrimary": result.isPrimary,
+      "exerciseRoutePermissionMissing": result.exerciseRoutePermissionMissing,
+    ]
+    put(&dict, "error", result.error?.rawValue)
+    put(&dict, "message", result.message)
+    return dict
+  }
+
+  static func encode(_ result: RollaDataSourceActionResult) -> [String: Any] {
+    var dict: [String: Any] = ["succeeded": result.succeeded]
+    put(&dict, "error", result.error?.rawValue)
+    put(&dict, "message", result.message)
+    return dict
+  }
+
+  static func encode(_ progress: RollaHistoricalImportProgress) -> [String: Any] {
+    var dict: [String: Any] = [
+      "source": progress.source.rawValue,
+      "phase": progress.phase.rawValue,
+      "fraction": progress.fraction,
+      "anyDataImported": progress.anyDataImported,
+    ]
+    put(&dict, "stage", progress.stage?.rawValue)
+    put(&dict, "stageIndex", progress.stageIndex)
+    put(&dict, "stageCount", progress.stageCount)
+    put(&dict, "from", iso(progress.from))
+    put(&dict, "to", iso(progress.to))
+    put(&dict, "error", progress.error?.rawValue)
+    put(&dict, "message", progress.message)
+    return dict
+  }
+
   static func encode(_ update: RollaProfileUpdated) -> [String: Any] {
     // The SDK hands over Flutter-codec values (numbers, strings, arrays,
     // dictionaries, NSNull), which React Native serializes as they are.
@@ -784,8 +1039,21 @@ private enum RollaConfigurationParser {
       showOptionsButton: dict["showOptionsButton"] as? Bool ?? true,
       showGoalsSection: dict["showGoalsSection"] as? Bool ?? false,
       oauthCallbackScheme: dict["oauthCallbackScheme"] as? String,
-      showAddButton: dict["showAddButton"] as? Bool ?? true
+      showAddButton: dict["showAddButton"] as? Bool ?? true,
+      showDataSourceScreens: dict["showDataSourceScreens"] as? Bool ?? true
     )
+  }
+
+  static func dataSource(named name: String) throws -> RollaDataSource {
+    try parse(name, as: "data source", RollaDataSource.init(rawValue:))
+  }
+
+  /// A call argument naming an SDK enum case; an unknown name is `INVALID_CONFIG`.
+  static func parse<T>(_ name: String, as label: String, _ make: (String) -> T?) throws -> T {
+    guard let value = make(name) else {
+      throw RollaBridgeError.invalidConfig("Unknown \(label) '\(name)'.")
+    }
+    return value
   }
 
   static func branding(from dict: [String: Any]) throws -> RollaBranding {

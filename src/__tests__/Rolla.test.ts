@@ -5,6 +5,9 @@ import type {
   RollaAccessStatus,
   RollaCloseEvent,
   RollaConfiguration,
+  RollaConnectResult,
+  RollaDataSourcesStatus,
+  RollaHistoricalImportProgress,
   RollaSyncResult,
 } from '../types';
 
@@ -37,6 +40,25 @@ jest.mock('react-native', () => {
     })),
     getPairedBandInfo: jest.fn(async () => ({ status: 'noBandPaired' })),
     openScreen: jest.fn(async () => 'opened'),
+    openActivityReview: jest.fn(async () => 'opened'),
+    openMetricDetail: jest.fn(async () => 'opened'),
+    openScoreDetail: jest.fn(async () => 'opened'),
+    getDataSources: jest.fn(async () => ({ sources: [] })),
+    connectDataSource: jest.fn(async () => ({
+      source: 'garmin',
+      outcome: 'connected',
+      isPrimary: true,
+      exerciseRoutePermissionMissing: false,
+    })),
+    disconnectDataSource: jest.fn(async () => ({ succeeded: true })),
+    setPrimaryDataSource: jest.fn(async () => ({ succeeded: true })),
+    startHistoricalImport: jest.fn(async () => ({
+      source: 'oura',
+      phase: 'cloudStarted',
+      fraction: 0,
+      anyDataImported: false,
+    })),
+    skipHistoricalImport: jest.fn(async () => ({ succeeded: true })),
     getInitialNotificationTarget: jest.fn(async () => ({ kind: 'none' })),
     notificationTarget: jest.fn(async () => ({ kind: 'none' })),
     addListener: jest.fn(),
@@ -86,6 +108,15 @@ type MockedReactNative = {
     clearSession: jest.Mock;
     syncHealthData: jest.Mock;
     openScreen: jest.Mock;
+    openActivityReview: jest.Mock;
+    openMetricDetail: jest.Mock;
+    openScoreDetail: jest.Mock;
+    getDataSources: jest.Mock;
+    connectDataSource: jest.Mock;
+    disconnectDataSource: jest.Mock;
+    setPrimaryDataSource: jest.Mock;
+    startHistoricalImport: jest.Mock;
+    skipHistoricalImport: jest.Mock;
     getInitialNotificationTarget: jest.Mock;
     notificationTarget: jest.Mock;
     addListener: jest.Mock;
@@ -339,6 +370,197 @@ describe('headless and navigation entry points', () => {
       'insights',
       'fade'
     );
+  });
+
+  it('opens the activities screen', async () => {
+    await Rolla.openScreen(CONFIG, 'activities');
+    expect(rn.__native.openScreen).toHaveBeenLastCalledWith(
+      CONFIG,
+      'activities',
+      'default'
+    );
+  });
+
+  it('opens an activity review and resolves notFound as native answers it', async () => {
+    rn.__native.openActivityReview.mockResolvedValueOnce('notFound');
+    await expect(Rolla.openActivityReview(CONFIG, 'act-42')).resolves.toBe(
+      'notFound'
+    );
+    expect(rn.__native.openActivityReview).toHaveBeenLastCalledWith(
+      CONFIG,
+      'act-42',
+      'default'
+    );
+
+    await Rolla.openActivityReview(CONFIG, 'act-43', { transition: 'fade' });
+    expect(rn.__native.openActivityReview).toHaveBeenLastCalledWith(
+      CONFIG,
+      'act-43',
+      'fade'
+    );
+  });
+
+  it('opens metric and score details on the day range unless one is given', async () => {
+    await Rolla.openMetricDetail(CONFIG, 'restingHeartRate');
+    expect(rn.__native.openMetricDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'restingHeartRate',
+      'day',
+      'default'
+    );
+    await Rolla.openMetricDetail(CONFIG, 'steps', {
+      range: 'thirtyDays',
+      transition: 'fade',
+    });
+    expect(rn.__native.openMetricDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'steps',
+      'thirtyDays',
+      'fade'
+    );
+
+    await Rolla.openScoreDetail(CONFIG, 'readiness');
+    expect(rn.__native.openScoreDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'readiness',
+      'day',
+      'default'
+    );
+    await Rolla.openScoreDetail(CONFIG, 'health', { range: 'year' });
+    expect(rn.__native.openScoreDetail).toHaveBeenLastCalledWith(
+      CONFIG,
+      'health',
+      'year',
+      'default'
+    );
+  });
+});
+
+describe('data sources', () => {
+  it('passes showDataSourceScreens through with the configuration', async () => {
+    const config: RollaConfiguration = {
+      ...CONFIG,
+      showDataSourceScreens: false,
+    };
+    await Rolla.getDataSources(config);
+    expect(rn.__native.getDataSources).toHaveBeenLastCalledWith(config);
+  });
+
+  it('resolves the status as native encoded it', async () => {
+    const status: RollaDataSourcesStatus = {
+      primarySource: 'appleHealth',
+      sources: [
+        {
+          source: 'appleHealth',
+          isAvailable: true,
+          isConnected: true,
+          isPrimary: true,
+          connectedAt: '2026-12-01T08:00:00.000Z',
+          historicalImport: {
+            state: 'eligible',
+            from: '2026-06-01T00:00:00.000Z',
+            to: '2026-12-01T00:00:00.000Z',
+            canStart: true,
+          },
+        },
+        {
+          source: 'garmin',
+          isAvailable: true,
+          isConnected: false,
+          isPrimary: false,
+        },
+        {
+          source: 'oura',
+          isAvailable: true,
+          isConnected: true,
+          isPrimary: false,
+          historicalImport: {
+            state: 'failed',
+            from: '2026-06-01T00:00:00.000Z',
+            to: '2026-12-01T00:00:00.000Z',
+            canStart: true,
+            errorCode: 'provider_unavailable',
+          },
+        },
+      ],
+    };
+    rn.__native.getDataSources.mockResolvedValueOnce(status);
+    await expect(Rolla.getDataSources(CONFIG)).resolves.toEqual(status);
+  });
+
+  it('connects as primary unless told otherwise', async () => {
+    await Rolla.connectDataSource(CONFIG, 'garmin');
+    expect(rn.__native.connectDataSource).toHaveBeenLastCalledWith(
+      CONFIG,
+      'garmin',
+      true
+    );
+
+    await Rolla.connectDataSource(CONFIG, 'oura', { setAsPrimary: false });
+    expect(rn.__native.connectDataSource).toHaveBeenLastCalledWith(
+      CONFIG,
+      'oura',
+      false
+    );
+  });
+
+  it('passes the source to the action and import methods', async () => {
+    await Rolla.disconnectDataSource(CONFIG, 'garmin');
+    expect(rn.__native.disconnectDataSource).toHaveBeenLastCalledWith(
+      CONFIG,
+      'garmin'
+    );
+    await Rolla.setPrimaryDataSource(CONFIG, 'oura');
+    expect(rn.__native.setPrimaryDataSource).toHaveBeenLastCalledWith(
+      CONFIG,
+      'oura'
+    );
+    await expect(
+      Rolla.startHistoricalImport(CONFIG, 'oura')
+    ).resolves.toMatchObject({ phase: 'cloudStarted' });
+    expect(rn.__native.startHistoricalImport).toHaveBeenLastCalledWith(
+      CONFIG,
+      'oura'
+    );
+    await Rolla.skipHistoricalImport(CONFIG, 'healthConnect');
+    expect(rn.__native.skipHistoricalImport).toHaveBeenLastCalledWith(
+      CONFIG,
+      'healthConnect'
+    );
+  });
+
+  it('delivers connect results and import progress to listeners', () => {
+    const connects: RollaConnectResult[] = [];
+    const steps: RollaHistoricalImportProgress[] = [];
+    const connectSub = Rolla.addListener('onDataSourceConnectFinished', (r) =>
+      connects.push(r)
+    );
+    const progressSub = Rolla.addListener('onHistoricalImportProgress', (p) =>
+      steps.push(p)
+    );
+
+    const result: RollaConnectResult = {
+      source: 'healthConnect',
+      outcome: 'connected',
+      isPrimary: true,
+      exerciseRoutePermissionMissing: true,
+    };
+    const step: RollaHistoricalImportProgress = {
+      source: 'healthConnect',
+      phase: 'running',
+      stage: 'sleep',
+      stageIndex: 3,
+      stageCount: 7,
+      fraction: 0.5,
+      anyDataImported: true,
+    };
+    rn.__emit('onDataSourceConnectFinished', result);
+    rn.__emit('onHistoricalImportProgress', step);
+
+    expect(connects).toEqual([result]);
+    expect(steps).toEqual([step]);
+    connectSub.remove();
+    progressSub.remove();
   });
 });
 

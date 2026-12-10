@@ -34,6 +34,8 @@ static NSArray<NSString *> *RollaObservationalEvents(void) {
     @"onGoalsChanged",
     @"onProfileUpdated",
     @"onAccessChanged",
+    @"onDataSourceConnectFinished",
+    @"onHistoricalImportProgress",
   ];
 }
 
@@ -294,13 +296,91 @@ static void RollaReject(RCTPromiseRejectBlock reject, NSError *error, NSString *
   });
 }
 
+#pragma mark - NativeRollaWrapperSpec: data sources
+
+/// Resolves a data-source call's typed result, or rejects with the code the
+/// Swift side attached (`INVALID_CONFIG`, or the SDK's `RollaError.code`).
+static void (^RollaSettle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock reject))(NSDictionary *_Nullable, NSError *_Nullable) {
+  return ^(NSDictionary *_Nullable result, NSError *_Nullable error) {
+    if (error != nil) {
+      RollaReject(reject, error, @"UNKNOWN");
+    } else {
+      resolve(result);
+    }
+  };
+}
+
+- (void)getDataSources:(NSDictionary *)config
+               resolve:(RCTPromiseResolveBlock)resolve
+                reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge getDataSourcesWithConfig:config completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)connectDataSource:(NSDictionary *)config
+                   source:(NSString *)source
+             setAsPrimary:(BOOL)setAsPrimary
+                  resolve:(RCTPromiseResolveBlock)resolve
+                   reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge connectDataSourceWithConfig:config
+                                           source:source
+                                     setAsPrimary:setAsPrimary
+                                       completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)disconnectDataSource:(NSDictionary *)config
+                      source:(NSString *)source
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge disconnectDataSourceWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)setPrimaryDataSource:(NSDictionary *)config
+                      source:(NSString *)source
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge setPrimaryDataSourceWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)startHistoricalImport:(NSDictionary *)config
+                       source:(NSString *)source
+                      resolve:(RCTPromiseResolveBlock)resolve
+                       reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge startHistoricalImportWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
+- (void)skipHistoricalImport:(NSDictionary *)config
+                      source:(NSString *)source
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self.rollaBridge skipHistoricalImportWithConfig:config source:source completion:RollaSettle(resolve, reject)];
+  });
+}
+
 #pragma mark - NativeRollaWrapperSpec: navigation and notifications
 
-- (void)openScreen:(NSDictionary *)config
-            screen:(NSString *)screen
-        transition:(NSString *)transition
-           resolve:(RCTPromiseResolveBlock)resolve
-            reject:(RCTPromiseRejectBlock)reject
+/// Shared body of the open entry points: finds the presenter, then hands the
+/// bridge a completion that settles the promise with the status name.
+- (void)openWithResolve:(RCTPromiseResolveBlock)resolve
+                 reject:(RCTPromiseRejectBlock)reject
+                   call:(void (^)(UIViewController *presenter,
+                                  void (^completion)(NSString *_Nullable, NSError *_Nullable)))call
 {
   dispatch_async(dispatch_get_main_queue(), ^{
     UIViewController *presenter = [self topPresentedViewController];
@@ -308,18 +388,78 @@ static void RollaReject(RCTPromiseRejectBlock reject, NSError *error, NSString *
       reject(@"NO_PRESENTER", @"Unable to find a view controller to present from.", nil);
       return;
     }
-    [self.rollaBridge openScreenWithConfig:config
-                                    screen:screen
-                                transition:transition ?: @"default"
-                                 presenter:presenter
-                                completion:^(NSString *_Nullable status, NSError *_Nullable error) {
+    call(presenter, ^(NSString *_Nullable status, NSError *_Nullable error) {
       if (error != nil) {
         RollaReject(reject, error, @"UNKNOWN");
       } else {
         resolve(status);
       }
-    }];
+    });
   });
+}
+
+- (void)openScreen:(NSDictionary *)config
+            screen:(NSString *)screen
+        transition:(NSString *)transition
+           resolve:(RCTPromiseResolveBlock)resolve
+            reject:(RCTPromiseRejectBlock)reject
+{
+  [self openWithResolve:resolve reject:reject call:^(UIViewController *presenter, void (^completion)(NSString *, NSError *)) {
+    [self.rollaBridge openScreenWithConfig:config
+                                    screen:screen
+                                transition:transition ?: @"default"
+                                 presenter:presenter
+                                completion:completion];
+  }];
+}
+
+- (void)openActivityReview:(NSDictionary *)config
+                activityId:(NSString *)activityId
+                transition:(NSString *)transition
+                   resolve:(RCTPromiseResolveBlock)resolve
+                    reject:(RCTPromiseRejectBlock)reject
+{
+  [self openWithResolve:resolve reject:reject call:^(UIViewController *presenter, void (^completion)(NSString *, NSError *)) {
+    [self.rollaBridge openActivityReviewWithConfig:config
+                                        activityId:activityId
+                                        transition:transition ?: @"default"
+                                         presenter:presenter
+                                        completion:completion];
+  }];
+}
+
+- (void)openMetricDetail:(NSDictionary *)config
+                  metric:(NSString *)metric
+                   range:(NSString *)range
+              transition:(NSString *)transition
+                 resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject
+{
+  [self openWithResolve:resolve reject:reject call:^(UIViewController *presenter, void (^completion)(NSString *, NSError *)) {
+    [self.rollaBridge openMetricDetailWithConfig:config
+                                          metric:metric
+                                           range:range ?: @"day"
+                                      transition:transition ?: @"default"
+                                       presenter:presenter
+                                      completion:completion];
+  }];
+}
+
+- (void)openScoreDetail:(NSDictionary *)config
+                  score:(NSString *)score
+                  range:(NSString *)range
+             transition:(NSString *)transition
+                resolve:(RCTPromiseResolveBlock)resolve
+                 reject:(RCTPromiseRejectBlock)reject
+{
+  [self openWithResolve:resolve reject:reject call:^(UIViewController *presenter, void (^completion)(NSString *, NSError *)) {
+    [self.rollaBridge openScoreDetailWithConfig:config
+                                          score:score
+                                          range:range ?: @"day"
+                                     transition:transition ?: @"default"
+                                      presenter:presenter
+                                     completion:completion];
+  }];
 }
 
 - (void)getInitialNotificationTarget:(RCTPromiseResolveBlock)resolve

@@ -5,13 +5,22 @@ import type {
   RollaBatteryResult,
   RollaCloseEvent,
   RollaConfiguration,
+  RollaConnectDataSourceOptions,
+  RollaConnectResult,
+  RollaDataSource,
+  RollaDataSourceActionResult,
+  RollaDataSourcesStatus,
+  RollaDetailOptions,
   RollaErrorEvent,
   RollaEventMap,
   RollaEventName,
+  RollaHistoricalImportProgress,
+  RollaMetric,
   RollaNotificationTarget,
   RollaOpenScreenOptions,
   RollaOpenScreenStatus,
   RollaPairedBandResult,
+  RollaScore,
   RollaScreen,
   RollaShowOptions,
   RollaSubscription,
@@ -39,10 +48,12 @@ const SUPPORTED_EVENTS: readonly RollaEventName[] = [
   'onGoalsChanged',
   'onProfileUpdated',
   'onAccessChanged',
+  'onDataSourceConnectFinished',
+  'onHistoricalImportProgress',
   'onNotificationTap',
 ] as const;
 
-// A host that mirrors the native demos wires every event (18) plus its own;
+// A host that mirrors the native demos wires every event (20) plus its own;
 // warn only on counts that point at leaked effect subscriptions.
 const LISTENER_WARN_THRESHOLD = 40;
 
@@ -293,6 +304,113 @@ export class Rolla {
   }
 
   /**
+   * Reads the member's external data sources (Garmin, Oura, Apple Health,
+   * Health Connect), which one is primary, and where each one's historical
+   * import stands — for building your own connections screen, together with
+   * `showDataSourceScreens: false`. No UI is shown. A read the backend refused
+   * resolves with `error` set; the promise rejects only on a transport failure.
+   */
+  static getDataSources(
+    config: RollaConfiguration
+  ): Promise<RollaDataSourcesStatus> {
+    return NativeRollaWrapper.getDataSources(
+      config as unknown as Object
+    ) as Promise<RollaDataSourcesStatus>;
+  }
+
+  /**
+   * Connects an external data source from your own UI: the provider's sign-in
+   * for Garmin and Oura (in-app when `oauthCallbackScheme` is set, else in the
+   * browser), the HealthKit permission sheet for Apple Health, the Health
+   * Connect permission screen for Health Connect. With `setAsPrimary` (default
+   * `true`) the source becomes the member's primary source once connected.
+   * `'band'` resolves as `failed` / `'unsupportedSource'`: pairing a Rolla band
+   * stays in the SDK UI.
+   *
+   * Once connected, read `getDataSources()`: a source whose
+   * `historicalImport.canStart` is `true` can be offered a historical import
+   * through `startHistoricalImport()`. The result also goes to
+   * `onDataSourceConnectFinished` listeners. When the system closes the app
+   * during the Garmin or Oura sign-in, this promise never settles; the SDK
+   * finishes that connect when its engine next starts for the same member and
+   * reports it to `onDataSourceConnectFinished` only.
+   */
+  static connectDataSource(
+    config: RollaConfiguration,
+    source: RollaDataSource,
+    options?: RollaConnectDataSourceOptions
+  ): Promise<RollaConnectResult> {
+    return NativeRollaWrapper.connectDataSource(
+      config as unknown as Object,
+      source,
+      options?.setAsPrimary ?? true
+    ) as Promise<RollaConnectResult>;
+  }
+
+  /**
+   * Disconnects an external data source. When it was primary, the next
+   * connected external source becomes primary.
+   */
+  static disconnectDataSource(
+    config: RollaConfiguration,
+    source: RollaDataSource
+  ): Promise<RollaDataSourceActionResult> {
+    return NativeRollaWrapper.disconnectDataSource(
+      config as unknown as Object,
+      source
+    ) as Promise<RollaDataSourceActionResult>;
+  }
+
+  /** Makes a connected source the member's primary source. */
+  static setPrimaryDataSource(
+    config: RollaConfiguration,
+    source: RollaDataSource
+  ): Promise<RollaDataSourceActionResult> {
+    return NativeRollaWrapper.setPrimaryDataSource(
+      config as unknown as Object,
+      source
+    ) as Promise<RollaDataSourceActionResult>;
+  }
+
+  /**
+   * Starts the historical import the backend offers for a connected source
+   * (`historicalImport.canStart`), after the member accepted your offer. A
+   * failed import runs again over its window.
+   *
+   * Apple Health and Health Connect imports run on the device, in the
+   * foreground: keep your progress screen up until the terminal step. Each step
+   * goes to `onHistoricalImportProgress` listeners; the promise resolves with
+   * the terminal one. Garmin and Oura imports run on the server, so the promise
+   * resolves with `phase: 'cloudStarted'`.
+   *
+   * Calling it while a run for the source is going joins that run; calling it
+   * for a run the app was closed during continues it.
+   */
+  static startHistoricalImport(
+    config: RollaConfiguration,
+    source: RollaDataSource
+  ): Promise<RollaHistoricalImportProgress> {
+    return NativeRollaWrapper.startHistoricalImport(
+      config as unknown as Object,
+      source
+    ) as Promise<RollaHistoricalImportProgress>;
+  }
+
+  /**
+   * Declines the historical import offered for a source, a failed one
+   * included. It can be offered again.
+   */
+  static skipHistoricalImport(
+    config: RollaConfiguration,
+    source: RollaDataSource
+  ): Promise<RollaDataSourceActionResult> {
+    return NativeRollaWrapper.skipHistoricalImport(
+      config as unknown as Object,
+      source
+    ) as Promise<RollaDataSourceActionResult>;
+  }
+
+  /**
    * Opens the SDK UI directly on `screen`, presenting it first when needed
    * (an already-presented UI navigates in place). Resolves with the typed
    * `RollaOpenScreenStatus`; a presentation failure is also reported through
@@ -307,6 +425,63 @@ export class Rolla {
     return NativeRollaWrapper.openScreen(
       config as unknown as Object,
       screen,
+      options?.transition ?? 'default'
+    ) as Promise<RollaOpenScreenStatus>;
+  }
+
+  /**
+   * Opens the review of one workout, presenting the SDK UI first when needed,
+   * exactly as `openScreen()` does; the review is the SDK's root, so back
+   * returns to the host app. `activityId` is the workout's backend id, as the
+   * Rolla API returns it. The workout is looked up on the device and else on
+   * the backend; one that is not the user's or cannot be loaded resolves as
+   * `'notFound'` and, on a warm engine, nothing is shown.
+   */
+  static openActivityReview(
+    config: RollaConfiguration,
+    activityId: string,
+    options?: RollaOpenScreenOptions
+  ): Promise<RollaOpenScreenStatus> {
+    return NativeRollaWrapper.openActivityReview(
+      config as unknown as Object,
+      activityId,
+      options?.transition ?? 'default'
+    ) as Promise<RollaOpenScreenStatus>;
+  }
+
+  /**
+   * Opens the detail page of a health metric on `options.range` (default
+   * `'day'`), presenting the SDK UI first when needed, exactly as
+   * `openScreen()` does. The page is the SDK's root; the user can switch the
+   * range on it.
+   */
+  static openMetricDetail(
+    config: RollaConfiguration,
+    metric: RollaMetric,
+    options?: RollaDetailOptions
+  ): Promise<RollaOpenScreenStatus> {
+    return NativeRollaWrapper.openMetricDetail(
+      config as unknown as Object,
+      metric,
+      options?.range ?? 'day',
+      options?.transition ?? 'default'
+    ) as Promise<RollaOpenScreenStatus>;
+  }
+
+  /**
+   * Opens the detail page of a score on `options.range` (default `'day'`),
+   * presenting the SDK UI first when needed, exactly as `openScreen()` does.
+   * The page is the SDK's root; the user can switch the range on it.
+   */
+  static openScoreDetail(
+    config: RollaConfiguration,
+    score: RollaScore,
+    options?: RollaDetailOptions
+  ): Promise<RollaOpenScreenStatus> {
+    return NativeRollaWrapper.openScoreDetail(
+      config as unknown as Object,
+      score,
+      options?.range ?? 'day',
       options?.transition ?? 'default'
     ) as Promise<RollaOpenScreenStatus>;
   }

@@ -39,10 +39,45 @@ export interface Spec extends TurboModule {
   getBandBatteryLevel(config: Object): Promise<Object>;
   getPairedBandInfo(config: Object): Promise<Object>;
 
+  // Data sources — `source` is a `RollaDataSource` name. Results resolve with
+  // the SDK's typed results, including the ones carrying a
+  // `RollaDataSourceError`; the promise rejects only on a transport failure.
+  getDataSources(config: Object): Promise<Object>;
+  /** Android starts the connect from the current activity (`NO_ACTIVITY` without one). */
+  connectDataSource(
+    config: Object,
+    source: string,
+    setAsPrimary: boolean
+  ): Promise<Object>;
+  disconnectDataSource(config: Object, source: string): Promise<Object>;
+  setPrimaryDataSource(config: Object, source: string): Promise<Object>;
+  startHistoricalImport(config: Object, source: string): Promise<Object>;
+  skipHistoricalImport(config: Object, source: string): Promise<Object>;
+
   /** Resolves with a `RollaOpenScreenStatus` name. */
   openScreen(
     config: Object,
     screen: string,
+    transition: string
+  ): Promise<string>;
+  /** Resolves with a `RollaOpenScreenStatus` name, `notFound` included. */
+  openActivityReview(
+    config: Object,
+    activityId: string,
+    transition: string
+  ): Promise<string>;
+  /** `metric` / `range` are `RollaMetric` / `RollaDetailRange` names. */
+  openMetricDetail(
+    config: Object,
+    metric: string,
+    range: string,
+    transition: string
+  ): Promise<string>;
+  /** `score` / `range` are `RollaScore` / `RollaDetailRange` names. */
+  openScoreDetail(
+    config: Object,
+    score: string,
+    range: string,
     transition: string
   ): Promise<string>;
 

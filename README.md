@@ -15,13 +15,14 @@ This package wraps the **same** native iOS pod (`RollaSDK`) and Android Maven ar
 
 | npm `@rolla-health/react-native-sdk` | Native SDK it links | Partner docs |
 | --- | --- | --- |
-| `0.2.1` (current) | `0.2.1` — adds `showAddButton` and the `referrals` module | [`release/0.2.1`](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/README.md) |
+| `0.2.2` (current) | `0.2.2` — adds the Activities screen, the detail pages and the data-source calls for your own screens | [`release/0.2.2`](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/README.md) |
+| `0.2.1` | `0.2.1` — adds `showAddButton` and the `referrals` module | [`release/0.2.1`](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/README.md) |
 | `0.2.0` | `0.2.0` — lockstep resumes; exposes the full 0.2.0 API | [`release/0.2.0`](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.0/README.md) |
 | `0.1.16` | **`0.1.15`** — the one exception: a React Native-only release that completed the JS surface of the 0.1.15 SDK (every host event, the headless methods, `openScreen`, notification taps). There is no native 0.1.16. | `release/0.1.15` |
 | `0.1.15` | `0.1.15` — first lockstep release; exposes the presentation and token API only | `release/0.1.15` |
 | later versions | equal to the package version, always | `release/<version>` |
 
-- Pin the **exact** version in your `package.json` (`"0.2.1"`, not `"^0.2.1"`). The native pins inside the package are exact too, so if your Podfile or Gradle files pin a conflicting `RollaSDK` / `android_release` version, the build fails fast — that is intentional.
+- Pin the **exact** version in your `package.json` (`"0.2.2"`, not `"^0.2.2"`). The native pins inside the package are exact too, so if your Podfile or Gradle files pin a conflicting `RollaSDK` / `android_release` version, the build fails fast — that is intentional.
 - Upgrading is one number: bump the package, run `cd ios && pod install` and `cd android && ./gradlew --refresh-dependencies` (see [Verify the integration](#5-verify-the-integration)), rebuild.
 - `Rolla.getNativeSdkVersion()` resolves with the linked native version — the `nativeSdkVersion` field of this package's `package.json`, which is also where the podspec and the Gradle build read their pins from.
 - `CHANGELOG.md` in this repository is a synced copy of the SDK changelog. Every iOS and Android entry applies to React Native hosts as well; a section marked *React Native only* was released for this package alone.
@@ -51,9 +52,9 @@ A complete working integration lives at [`rolla-sdk-demo-react-native`](https://
 ### 1. Install the package
 
 ```sh
-yarn add @rolla-health/react-native-sdk@0.2.1
+yarn add @rolla-health/react-native-sdk@0.2.2
 # or
-npm install @rolla-health/react-native-sdk@0.2.1
+npm install @rolla-health/react-native-sdk@0.2.2
 ```
 
 No authentication required — the package is published to the public npm registry.
@@ -65,7 +66,7 @@ Your `package.json` should end up with an exact pin for the wrapper and for Reac
   "dependencies": {
     "react": "19.1.0",                            // exact — must match your RN release
     "react-native": "0.80.3",
-    "@rolla-health/react-native-sdk": "0.2.1"     // exact — see Versioning for the native SDK it links
+    "@rolla-health/react-native-sdk": "0.2.2"     // exact — see Versioning for the native SDK it links
   }
 }
 ```
@@ -183,7 +184,7 @@ Mint your `MBXAccessToken` at https://account.mapbox.com (free tier is sufficien
 > [!WARNING]
 > Skipping any of `NSBluetoothAlwaysUsageDescription`, `NSLocationWhenInUseUsageDescription`, or `NSMotionUsageDescription` will crash the app at `Rolla.show()` with `App terminated due to signal 6.` from `CBCentralManager`, `CLLocationManager`, or `CMMotionManager` respectively — the abort is silent in console logs. Without `NSCameraUsageDescription` (new in 0.2.1) the app closes the first time a user taps the nutrition photo scan; add it even if AI meal estimation is not enabled for your app yet — Rolla can enable it later without an SDK update.
 
-The rationale for every key, in wording you can lift into your privacy policy and the App Store Connect privacy form, is in the native docs: [iOS Permissions & Entitlements → Permissions Rationale](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/03-permissions-and-entitlements.md#permissions-rationale).
+The rationale for every key, in wording you can lift into your privacy policy and the App Store Connect privacy form, is in the native docs: [iOS Permissions & Entitlements → Permissions Rationale](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/03-permissions-and-entitlements.md#permissions-rationale).
 
 #### Entitlements
 
@@ -191,7 +192,7 @@ One capability lives in your app target's `.entitlements` file, not in `Info.pli
 
 - **HealthKit** — required for Apple Health. Add the capability in Xcode (Signing & Capabilities → + Capability → HealthKit); it writes `com.apple.developer.healthkit` and the empty `com.apple.developer.healthkit.access` array. The App ID must be registered on your Apple Developer account. Without it the SDK's Apple Health connection cannot be authorized.
 
-Bluetooth needs no entitlement: the `bluetooth-central` entry in `UIBackgroundModes` above is what keeps the band connected in the background. Exact keys and steps: [iOS Permissions & Entitlements → Configure Entitlements](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/03-permissions-and-entitlements.md#configure-entitlements). Apple Health itself needs no code on your side — the SDK reads the 14 HealthKit types listed in [iOS Apple Health](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/06-apple-health.md) and prompts the user from its own UI.
+Bluetooth needs no entitlement: the `bluetooth-central` entry in `UIBackgroundModes` above is what keeps the band connected in the background. Exact keys and steps: [iOS Permissions & Entitlements → Configure Entitlements](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/03-permissions-and-entitlements.md#configure-entitlements). Apple Health itself needs no code on your side — the SDK reads the 14 HealthKit types listed in [iOS Apple Health](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/06-apple-health.md) and prompts the user from its own UI.
 
 #### Live Activities (optional, iOS 16.1+)
 
@@ -204,7 +205,7 @@ The SDK drives a Lock Screen / Dynamic Island Live Activity during workouts. Eve
 <true/>
 ```
 
-No JavaScript is involved. Follow the step-by-step procedure and copy the complete Swift sources from [iOS Live Activities](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/09-live-activities.md); the React Native demo carries a working `ios/liveworkout` target you can compare against. Apps whose deployment target is below 16.1 still build — the SDK skips Live Activities on older devices.
+No JavaScript is involved. Follow the step-by-step procedure and copy the complete Swift sources from [iOS Live Activities](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/09-live-activities.md); the React Native demo carries a working `ios/liveworkout` target you can compare against. Apps whose deployment target is below 16.1 still build — the SDK skips Live Activities on older devices.
 
 ### 4. Android — register the three Maven repositories
 
@@ -272,7 +273,7 @@ Route maps need the Mapbox public token in `android/app/src/main/res/values/stri
 <string name="mapbox_access_token">YOUR_MAPBOX_PUBLIC_TOKEN</string>
 ```
 
-Without it the SDK runs, but every map stays blank — see [Android Permissions → Mapbox Token](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/03-permissions.md#mapbox-token).
+Without it the SDK runs, but every map stays blank — see [Android Permissions → Mapbox Token](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/03-permissions.md#mapbox-token).
 
 #### AndroidManifest.xml
 
@@ -287,8 +288,8 @@ The native `com.rolla.sdk:android_release` AAR declares the Bluetooth, location,
       tools:replace="android:required" />
   ```
 
-  Apps that skip this still build and run; details in [Android Permissions → Nutrition Photo Scan](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/03-permissions.md#nutrition-photo-scan-camerax-manifest-overrides).
-- **Health Connect** — the full read set (`android.permission.health.READ_*`), the permissions-rationale intent-filter on the activity that hosts the SDK (your `MainActivity`), the `ViewPermissionUsageActivity` alias for Android 14, and the `<queries>` block that lets the SDK detect the Health Connect app. Copy them from [Android Permissions → Health Connect](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/03-permissions.md#health-connect-android); the React Native demo's `android/app/src/main/AndroidManifest.xml` is the same set applied to a React Native template.
+  Apps that skip this still build and run; details in [Android Permissions → Nutrition Photo Scan](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/03-permissions.md#nutrition-photo-scan-camerax-manifest-overrides).
+- **Health Connect** — the full read set (`android.permission.health.READ_*`), the permissions-rationale intent-filter on the activity that hosts the SDK (your `MainActivity`), the `ViewPermissionUsageActivity` alias for Android 14, and the `<queries>` block that lets the SDK detect the Health Connect app. Copy them from [Android Permissions → Health Connect](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/03-permissions.md#health-connect-android); the React Native demo's `android/app/src/main/AndroidManifest.xml` is the same set applied to a React Native template.
 - **The `oauthCallbackScheme` redirect** — only if you set [`oauthCallbackScheme`](#configuration): register the same scheme on the `flutter_web_auth_2` activity the SDK bundles, inside `<application>`, so the Garmin and Oura sign-in can return to your app:
 
   ```xml
@@ -305,19 +306,19 @@ The native `com.rolla.sdk:android_release` AAR declares the Bluetooth, location,
   </activity>
   ```
 
-  Setting `oauthCallbackScheme` without this entry leaves the redirect with nowhere to land, so add both together — see [Android Permissions → Garmin and Oura Sign-In Return](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/03-permissions.md#garmin-and-oura-sign-in-return-oauthcallbackscheme). iOS needs no registration.
-- **Optional permissions the SDK leaves to you** — `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` for the OEM battery-manager exemption; see the [Permissions Rationale](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/03-permissions.md#permissions-rationale) and [OEM Battery Optimization](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/09-troubleshooting.md#oem-battery-optimization). `SCHEDULE_EXACT_ALARM` is no longer needed: the SDK's reminders do not use exact alarms and arrive around their planned time whether or not it is granted, so if you declared it only for the SDK you can remove it.
+  Setting `oauthCallbackScheme` without this entry leaves the redirect with nowhere to land, so add both together — see [Android Permissions → Garmin and Oura Sign-In Return](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/03-permissions.md#garmin-and-oura-sign-in-return-oauthcallbackscheme). iOS needs no registration.
+- **Optional permissions the SDK leaves to you** — `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` for the OEM battery-manager exemption; see the [Permissions Rationale](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/03-permissions.md#permissions-rationale) and [OEM Battery Optimization](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/09-troubleshooting.md#oem-battery-optimization). `SCHEDULE_EXACT_ALARM` is no longer needed: the SDK's reminders do not use exact alarms and arrive around their planned time whether or not it is granted, so if you declared it only for the SDK you can remove it.
 - **Your Play listing** — declare the permissions you ship in the Data Safety form and your privacy policy; the rationale matrix in the same docs page is written to be lifted into both. Listing the SDK-merged permissions explicitly in your own manifest, as the native demo does, keeps that declaration reviewable.
 
 `launchMode`: the React Native template declares `MainActivity` as `singleTask`. The native docs advise against it for Rolla notification taps, because a `singleTask` launcher takes a tap by clearing every activity above it — the SDK UI included. Keep `singleTask` anyway in a React Native app: the alternative, `singleTop`, stacks a second `MainActivity` (and a second React root) over the SDK UI whenever the SDK is on top. The wrapper handles the `singleTask` path: the tap reaches `onNewIntent`, arrives in JavaScript as `onNotificationTap`, and your `openScreen()` re-presents the SDK on the tapped screen — the visible cost is the SDK UI closing and re-opening rather than merely coming back to the front. The ongoing workout notifications are the exception: tapped while the SDK UI is open, they bring it to the front through an SDK-owned activity, and your `MainActivity` receives no tap.
 
-Notification channels: the SDK creates its own, with brand-neutral names that read naturally under your app's name in system settings; nothing to declare — see [Android Permissions → Notification Channels](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/03-permissions.md#notification-channels).
+Notification channels: the SDK creates its own, with brand-neutral names that read naturally under your app's name in system settings; nothing to declare — see [Android Permissions → Notification Channels](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/03-permissions.md#notification-channels).
 
-ProGuard / R8: the AAR bundles consumer rules, so minified release builds need no manual configuration. Verify your release build with `minifyEnabled true` through the full flow once (open, dismiss, token refresh) — see [Android Gradle Setup → ProGuard / R8](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/02-gradle-setup.md#proguard--r8).
+ProGuard / R8: the AAR bundles consumer rules, so minified release builds need no manual configuration. Verify your release build with `minifyEnabled true` through the full flow once (open, dismiss, token refresh) — see [Android Gradle Setup → ProGuard / R8](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/02-gradle-setup.md#proguard--r8).
 
 ### 5. Verify the integration
 
-After installing on a physical device, call `Rolla.getNativeSdkVersion()` once on app load — it resolves with the native SDK version this package links (`'0.2.1'` for package `0.2.1`, see [Versioning](#versioning)). If you instead get `Invariant Violation: TurboModuleRegistry.getEnforcing('RollaWrapper') could not be found`, the autolinking did not pick up the wrapper — clean `ios/Pods` + `android/build/` and re-install.
+After installing on a physical device, call `Rolla.getNativeSdkVersion()` once on app load — it resolves with the native SDK version this package links (`'0.2.2'` for package `0.2.2`, see [Versioning](#versioning)). If you instead get `Invariant Violation: TurboModuleRegistry.getEnforcing('RollaWrapper') could not be found`, the autolinking did not pick up the wrapper — clean `ios/Pods` + `android/build/` and re-install.
 
 > [!IMPORTANT]
 > **Whenever you bump `@rolla-health/react-native-sdk` (every bump points at a different native artifact), run:**
@@ -373,7 +374,7 @@ useEffect(() => {
 
 #### Tokens
 
-The SDK refreshes its access token by itself, but the Rolla auth API's refresh tokens are single-use, so your app keeps a few duties — the same ones the native docs spell out in [Token Management](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/07-token-management.md#your-apps-responsibilities). Both token events arrive whether or not the SDK UI is open — a headless `syncHealthData()` or `getBandBatteryLevel()` can rotate the pair too — so keep `onTokenRefreshed` and `onTokenExpired` subscribed for as long as a user is signed in:
+The SDK refreshes its access token by itself, but the Rolla auth API's refresh tokens are single-use, so your app keeps a few duties — the same ones the native docs spell out in [Token Management](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/07-token-management.md#your-apps-responsibilities). Both token events arrive whether or not the SDK UI is open — a headless `syncHealthData()` or `getBandBatteryLevel()` can rotate the pair too — so keep `onTokenRefreshed` and `onTokenExpired` subscribed for as long as a user is signed in:
 
 1. Pass all three of `token`, `refreshToken` and `tokenExpiresIn` in every configuration, always the newest pair you have stored.
 2. Persist the pair delivered by `onTokenRefreshed` — it replaces every pair stored before it, including the login response.
@@ -596,7 +597,7 @@ Screens: `'home' | 'activities' | 'activityHistory' | 'goals' | 'insights' | 'nu
 
 An unknown screen, metric, score or range rejects with `INVALID_CONFIG`.
 
-What happens when the SDK UI is hidden depends on the engine. On a **warm** engine (after any earlier `show()`, `warmUpEngine()` or headless call) the SDK navigates first and presents only when the status is `'opened'`; every other status leaves it hidden and tells you why. On a **cold** engine it has to present before it can navigate, so it opens behind its loader and a failure such as `'screenDisabled'` leaves it on Home. Call `warmUpEngine(config)` right after login to avoid the cold path. Status meanings and the per-screen rules: [Host-Driven Navigation](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/10-api-reference.md#host-driven-navigation) (iOS) / [Android](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/08-api-reference.md#host-driven-navigation).
+What happens when the SDK UI is hidden depends on the engine. On a **warm** engine (after any earlier `show()`, `warmUpEngine()` or headless call) the SDK navigates first and presents only when the status is `'opened'`; every other status leaves it hidden and tells you why. On a **cold** engine it has to present before it can navigate, so it opens behind its loader and a failure such as `'screenDisabled'` leaves it on Home. Call `warmUpEngine(config)` right after login to avoid the cold path. Status meanings and the per-screen rules: [Host-Driven Navigation](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/10-api-reference.md#host-driven-navigation) (iOS) / [Android](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/08-api-reference.md#host-driven-navigation).
 
 ### Notification taps
 
@@ -638,7 +639,7 @@ The notifications the SDK posts, and where a tap leads (the destination is a rec
 | Battery low | At most once a day when the band is at 20% or heading there | `{ kind: 'screen', screen: 'home' }` |
 | Workout in progress / Location Tracking (Android only, the foreground-service notifications) | For the whole of a Bluetooth or GPS workout | `{ kind: 'screen', screen: 'resume' }` |
 
-Do not present the SDK from the notification handler itself: a reminder tap usually cold-launches the app before your session exists, so keep the screen aside and route it once the user is signed in — the demo's `App.tsx` shows the pattern. Full native details, including the Android `launchMode` discussion summarized in [step 4](#4-android--register-the-three-maven-repositories): [iOS notificationTarget](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/10-api-reference.md#notificationtarget) / [Android notificationTarget](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/08-api-reference.md#notificationtarget).
+Do not present the SDK from the notification handler itself: a reminder tap usually cold-launches the app before your session exists, so keep the screen aside and route it once the user is signed in — the demo's `App.tsx` shows the pattern. Full native details, including the Android `launchMode` discussion summarized in [step 4](#4-android--register-the-three-maven-repositories): [iOS notificationTarget](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/10-api-reference.md#notificationtarget) / [Android notificationTarget](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/08-api-reference.md#notificationtarget).
 
 ### Events
 
@@ -690,7 +691,7 @@ Dates in payloads are ISO-8601 strings; sample timestamps inside `syncedData.sam
 
 - iOS: the SDK logs through the unified logging system under subsystem `app.rolla.rollaV2` — filter Console.app by it, or `log stream --device --predicate 'subsystem == "app.rolla.rollaV2"' --level info`.
 - Android: `adb logcat -s RollaEngineManager:* RollaSdkPlugin:* Flutter:*`.
-- Attach the filtered log to your ticket. More symptoms and remedies: [iOS Troubleshooting](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/ios/11-troubleshooting.md) / [Android Troubleshooting](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.1/android/09-troubleshooting.md).
+- Attach the filtered log to your ticket. More symptoms and remedies: [iOS Troubleshooting](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/ios/11-troubleshooting.md) / [Android Troubleshooting](https://github.com/Rolla-Health-Fitness/rolla-sdk-documentation/blob/release/0.2.2/android/09-troubleshooting.md).
 
 ### Cross-platform
 

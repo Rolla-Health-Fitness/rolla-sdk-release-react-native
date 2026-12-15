@@ -298,6 +298,7 @@ export interface RollaSyncedSamples {
     stepsDelta: number;
     caloriesDelta: number;
   }>;
+  /** `stage` is `'awake' | 'light' | 'deep' | 'rem' | 'sleeping'`; `'sleeping'` is sleep the source recorded without stages. */
   sleep: Array<{ startTime: number; endTime: number; stage: string }>;
   weight: Array<{ timestamp: number; weight: number }>;
   bloodPressure: Array<{

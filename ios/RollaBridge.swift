@@ -239,6 +239,7 @@ public class RollaBridge: NSObject {
   @objc public func syncHealthData(
     config: [String: Any],
     includeSamples: Bool,
+    requestPermissions: Bool,
     completion: @escaping ([String: Any]?, NSError?) -> Void
   ) {
     let instance: Rolla
@@ -248,7 +249,7 @@ public class RollaBridge: NSObject {
       completion(nil, error as NSError)
       return
     }
-    instance.syncHealthData(includeSamples: includeSamples) { result in
+    instance.syncHealthData(includeSamples: includeSamples, requestPermissions: requestPermissions) { result in
       switch result {
       case .success(let sync):  completion(RollaPayloadEncoder.encode(sync), nil)
       case .failure(let error): completion(nil, RollaBridgeError.sdk(error) as NSError)

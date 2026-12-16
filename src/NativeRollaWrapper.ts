@@ -35,7 +35,11 @@ export interface Spec extends TurboModule {
   // the SDK's typed status objects; the promise rejects only on a transport
   // failure (the SDK's `RollaError`).
   warmUpEngine(config: Object): Promise<void>;
-  syncHealthData(config: Object, includeSamples: boolean): Promise<Object>;
+  syncHealthData(
+    config: Object,
+    includeSamples: boolean,
+    requestPermissions: boolean
+  ): Promise<Object>;
   getBandBatteryLevel(config: Object): Promise<Object>;
   getPairedBandInfo(config: Object): Promise<Object>;
 

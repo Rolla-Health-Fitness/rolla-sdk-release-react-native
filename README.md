@@ -449,7 +449,7 @@ A value the SDK does not know — a misspelled module name, an unparsable color,
 | `Rolla.isPresenting()` | `true` while the SDK UI is on-screen. |
 | `Rolla.getNativeSdkVersion()` | The native SDK version this package links (`nativeSdkVersion` in `package.json`, see [Versioning](#versioning)). |
 | `Rolla.warmUpEngine(config)` | Starts and configures the engine ahead of time without presenting any UI, so the first `show()` presents instantly. Optional and safe to call repeatedly. |
-| `Rolla.syncHealthData(config, { includeSamples? })` | Headless sync of the user's primary data source. Resolves with a `RollaSyncResult` — see [Headless calls](#headless-calls). |
+| `Rolla.syncHealthData(config, { includeSamples?, requestPermissions? })` | Headless sync of the user's primary data source. With `requestPermissions: true` it asks the member for a missing permission first; pass it only from a screen the member is looking at. Resolves with a `RollaSyncResult` — see [Headless calls](#headless-calls). |
 | `Rolla.getBandBatteryLevel(config)` | Live BLE read of the paired band's battery. Resolves with `{ status, level? }`. |
 | `Rolla.getPairedBandInfo(config)` | Whether the account has a band paired, no Bluetooth involved. Resolves with `{ status, band? }`. |
 | `Rolla.getDataSources(config)` | The member's external data sources, the primary one, and each one's historical import. Resolves with a `RollaDataSourcesStatus` — see [Data sources](#data-sources). |
@@ -481,7 +481,7 @@ switch (result.outcome) {
     console.log('synced', result.source, result.syncedData?.syncedDates);
     break;
   case 'skipped':
-    // The host owns permissions and the SDK cannot prompt headlessly:
+    // A missing permission is only asked for with `requestPermissions: true`:
     // 'noBandPaired' | 'bandNotConnected' | 'bluetoothPermissionRequired' |
     // 'appleHealthPermissionRequired' | 'healthConnectPermissionRequired' |
     // 'accessRequired' | …

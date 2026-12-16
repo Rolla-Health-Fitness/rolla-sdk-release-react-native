@@ -261,8 +261,8 @@ export class Rolla {
    * Runs a full headless sync of the user's primary data source. Resolves with
    * the terminal `RollaSyncResult` — `outcome: 'partial'` when a stream failed
    * but new data still landed, `outcome: 'skipped'` with a `skipReason` when the
-   * sync could not run (the host owns permissions and the SDK cannot prompt
-   * headlessly) and `outcome: 'failure'` with `error`; `streamResults` reports
+   * sync could not run (a missing permission is only asked for with
+   * `requestPermissions`) and `outcome: 'failure'` with `error`; `streamResults` reports
    * each stream the sync attempted. Rejects only on a transport failure such as
    * the engine not starting. The same result is also delivered to
    * `onSyncHealthDataCompleted` listeners.
@@ -273,7 +273,8 @@ export class Rolla {
   ): Promise<RollaSyncResult> {
     return NativeRollaWrapper.syncHealthData(
       config as unknown as Object,
-      options?.includeSamples ?? false
+      options?.includeSamples ?? false,
+      options?.requestPermissions ?? false
     ) as Promise<RollaSyncResult>;
   }
 

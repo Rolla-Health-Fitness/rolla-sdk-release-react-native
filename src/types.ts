@@ -19,6 +19,8 @@ export type RollaEnvironment = 'production' | 'rnd';
  * `'activityTracking'` removes live workout recording, and with it heart rate
  * monitors and group sessions; together with `'band'` in
  * `disabledDataSources` the SDK uses no Bluetooth, location or motion access.
+ * `'notifications'` is the SDK's own reminders and alerts: with it the SDK asks
+ * for no notification permission and posts and schedules nothing.
  */
 export type RollaDisabledModule =
   | 'activityTracking'
@@ -26,6 +28,7 @@ export type RollaDisabledModule =
   | 'groupActivities'
   | 'insights'
   | 'leaderboards'
+  | 'notifications'
   | 'nutrition'
   | 'referrals'
   | 'weight';

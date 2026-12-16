@@ -16,8 +16,12 @@ export type RollaEnvironment = 'production' | 'rnd';
  * SDK modules that can be disabled everywhere in the SDK UI
  * (`RollaConfiguration.disabledModules`). Disabling `'nutrition'` also makes
  * `Rolla.openScreen(config, 'nutrition')` resolve as `'screenDisabled'`.
+ * `'activityTracking'` removes live workout recording, and with it heart rate
+ * monitors and group sessions; together with `'band'` in
+ * `disabledDataSources` the SDK uses no Bluetooth, location or motion access.
  */
 export type RollaDisabledModule =
+  | 'activityTracking'
   | 'bloodPressure'
   | 'groupActivities'
   | 'insights'

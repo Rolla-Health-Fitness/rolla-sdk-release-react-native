@@ -33,6 +33,7 @@ normal source repo, not a bot-owned artifact repo. `README.md` is the partner-fa
 - iOS passes native error codes to JS verbatim (`RollaError.code`); Android's `updateToken` / `clearSession` reject with
   `UPDATE_TOKEN_FAILED` / `CLEAR_SESSION_FAILED` (a documented divergence). Wrapper-owned codes are `INVALID_CONFIG`,
   `ALREADY_PRESENTING`, `NO_ACTIVE_SESSION`, `NO_PRESENTER` (iOS), `NO_ACTIVITY` (Android).
-- Git: branch `PE-<n>-<slug>` off `dev`, never track `origin/dev`, push with
-  `git push -u origin HEAD:$(git branch --show-current)`, squash-merge with a `PE-<n>: Imperative summary` title. No
+- Git: branch `<TICKET>-<slug>` off `dev` (the Linear key, e.g. `ONE-180-activity-tracking-module`), never track
+  `origin/dev`, push with `git push -u origin HEAD:$(git branch --show-current)`, squash-merge with a
+  `<TICKET>: Imperative summary` title. No
   ticket IDs in code comments, no `Co-Authored-By` trailers.

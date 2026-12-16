@@ -328,6 +328,20 @@ describe('headless and navigation entry points', () => {
     await expect(Rolla.syncHealthData(CONFIG)).resolves.toEqual(partial);
   });
 
+  it('passes the 0.2.4 configuration fields to native', async () => {
+    const config: RollaConfiguration = {
+      ...CONFIG,
+      disabledModules: ['activityTracking'],
+      disabledDataSources: ['band'],
+    };
+    await Rolla.openScreen(config, 'home');
+    expect(rn.__native.openScreen).toHaveBeenLastCalledWith(
+      config,
+      'home',
+      'default'
+    );
+  });
+
   it('passes the 0.2.1 configuration fields to native', async () => {
     const config: RollaConfiguration = {
       ...CONFIG,

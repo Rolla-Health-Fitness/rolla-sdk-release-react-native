@@ -331,7 +331,7 @@ describe('headless and navigation entry points', () => {
   it('passes the 0.2.4 configuration fields to native', async () => {
     const config: RollaConfiguration = {
       ...CONFIG,
-      disabledModules: ['activityTracking'],
+      disabledModules: ['activityTracking', 'notifications'],
       disabledDataSources: ['band'],
     };
     await Rolla.openScreen(config, 'home');

@@ -240,10 +240,18 @@ class RollaWrapperModule(reactContext: ReactApplicationContext) :
         }
     }
 
-    override fun syncHealthData(config: ReadableMap, includeSamples: Boolean, promise: Promise) {
+    override fun syncHealthData(
+        config: ReadableMap,
+        includeSamples: Boolean,
+        requestPermissions: Boolean,
+        promise: Promise,
+    ) {
         UiThreadUtil.runOnUiThread {
             val instance = makeInstanceOrReject(config, promise) ?: return@runOnUiThread
-            instance.syncHealthData(reactApplicationContext, includeSamples) { result ->
+            // The SDK asks from an activity only; with none on screen it just checks.
+            val context = reactApplicationContext.currentActivity?.takeIf { requestPermissions }
+                ?: reactApplicationContext
+            instance.syncHealthData(context, includeSamples, requestPermissions) { result ->
                 result.onSuccess { promise.resolve(RollaPayloadEncoder.encode(it)) }
                     .onFailure { promise.rejectSdk(it) }
             }

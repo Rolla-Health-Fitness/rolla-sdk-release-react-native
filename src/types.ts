@@ -373,6 +373,16 @@ export interface RollaSyncResult {
 export interface RollaSyncOptions {
   /** Include the raw sample arrays in `syncedData.samples`. Default `false`. */
   includeSamples?: boolean;
+  /**
+   * Ask the member for the permission the primary source is missing (Health
+   * Connect or Apple Health read access, Bluetooth on Android for a Rolla
+   * band), then sync once it is granted. A member who declines Health Connect
+   * or Bluetooth gets the same `skipReason`; after Apple's sheet the sync runs
+   * either way, since Apple hides the answer. Set it only when the call comes
+   * from a screen the member is looking at: no prompt can show from the
+   * background. Default `false`.
+   */
+  requestPermissions?: boolean;
 }
 
 // Activities

@@ -302,10 +302,25 @@ describe('headless and navigation entry points', () => {
       outcome: 'skipped',
       skipReason: 'noBandPaired',
     });
-    expect(rn.__native.syncHealthData).toHaveBeenLastCalledWith(CONFIG, false);
+    expect(rn.__native.syncHealthData).toHaveBeenLastCalledWith(
+      CONFIG,
+      false,
+      false
+    );
 
     await Rolla.syncHealthData(CONFIG, { includeSamples: true });
-    expect(rn.__native.syncHealthData).toHaveBeenLastCalledWith(CONFIG, true);
+    expect(rn.__native.syncHealthData).toHaveBeenLastCalledWith(
+      CONFIG,
+      true,
+      false
+    );
+
+    await Rolla.syncHealthData(CONFIG, { requestPermissions: true });
+    expect(rn.__native.syncHealthData).toHaveBeenLastCalledWith(
+      CONFIG,
+      false,
+      true
+    );
   });
 
   it('resolves a partial sync with its per-stream results as native encoded them', async () => {

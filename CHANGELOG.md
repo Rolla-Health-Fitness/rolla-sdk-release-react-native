@@ -12,6 +12,44 @@ This file is the synced copy of the Rolla SDK changelog (`rolla-sdk/CHANGELOG.md
 
 ---
 
+## 0.2.4
+
+### All platforms
+
+- **[breaking] `RollaDisabledModule` gains `activityTracking` and `notifications` on all three platforms (`.activityTracking` and `.notifications` in Swift, `ACTIVITY_TRACKING` and `NOTIFICATIONS` in Kotlin).** A Dart `switch`, Kotlin `when` or Swift `switch` that covers every case needs one for each. In Dart, `RollaDisabledModule.toModuleType()` now returns a nullable type, null for `notifications`. Hosts that only pass a set of disabled modules are not affected.
+
+- **[feature] `syncHealthData` can ask for a missing permission.** Pass `requestPermissions: true` (`requestPermissions = true` in Kotlin) when you call it from a screen the member is looking at: if the member's primary source is missing its permission (Health Connect or Apple Health read access, Bluetooth on Android for a Rolla device), the SDK asks for it and syncs once it is granted, where before your app had to ask and call again. A member who declines Health Connect or Bluetooth gets the same `skipped` reason as before; after Apple's sheet the sync runs either way, since Apple hides the answer. It is off by default, and a sync started in the background must leave it off: no prompt can show there.
+
+- **[feature] Turn the SDK's notifications off.** `notifications` in `disabledModules` stops the SDK from asking for the notification permission and from posting or scheduling anything: the inactivity reminder, the device battery warning, the access reminder and the missing background location alert. Reminders it scheduled earlier are cancelled at the next app launch. The ongoing Android notification of a running workout stays, as the system requires it.
+
+- **[feature] Run the SDK without Bluetooth and location.** `activityTracking` is a new value of `disabledModules` (`.activityTracking` in Swift, `ACTIVITY_TRACKING` in Kotlin): it removes live workout recording, and with it heart rate monitors and group activities, while workout history, manual entries and imported workouts stay. Set together with `band` in `disabledDataSources`, the SDK never asks for Bluetooth, location or motion access, and the permission screens and Settings rows for them are gone.
+
+- **[improvement] General bugfixes and stability improvements.**
+
+### Android
+
+- **[breaking] Java callers of `Rolla.syncHealthData` pass one more argument.** `requestPermissions` sits between `includeSamples` and the callback; pass `false` to keep today's behavior. Kotlin callers that use the trailing lambda need no change. To have the SDK ask, pass the activity on screen as `context`: its prompt runs in a transparent activity of the SDK, the same one `connectDataSource` uses, and with any other context nothing is asked.
+
+- **[feature] A host without the device and without workout recording can drop the Bluetooth, location and activity-recognition declarations, with the location and connected-device foreground services.** With `activityTracking` in `disabledModules` and `band` in `disabledDataSources`, remove the SDK's declarations in your app manifest with `tools:node="remove"`; the block is in the README under "Without Bluetooth and location".
+
+- **[feature] A host that turns the SDK's notifications off can remove `RECEIVE_BOOT_COMPLETED` and the two scheduled-notification receivers from its manifest, and `POST_NOTIFICATIONS` too when it also disables `activityTracking` and posts none of its own.** The README gives the block under "Without notifications".
+
+- **[improvement] Connecting Health Connect no longer asks for location and physical activity access.** Health Connect needs neither; only its own permission screen is shown.
+
+### iOS
+
+- **[feature] Apple Health syncs in the background.** When a watch or another app saves data to Apple Health, iOS wakes your app and the SDK syncs it with no UI, so a finished workout reaches Rolla without the member opening the app. Add the HealthKit Background Delivery entitlement (`com.apple.developer.healthkit.background-delivery`) to turn it on; without it nothing changes. A native app has nothing to call: its `Rolla` instance syncs on each wake and gets the result in `rollaDidCompleteHealthDataSync`; create the signed-in member's instance in `application(_:didFinishLaunchingWithOptions:)` so a wake that has to launch your app finds it. A Flutter app must call `initializeWithToken` from `main()` for a signed-in member, since a background launch builds no screen. iOS decides the timing: workouts and sleep usually within minutes, steps and heart rate at most hourly, nothing while the phone is locked.
+
+- **[improvement] A host that disabled both the device and workout recording never shows the Bluetooth permission prompt.** In a Flutter app the prompt for every other host now appears when `initializeWithToken` runs, no longer when the app launches; native and React Native hosts see it as before, when the SDK starts.
+
+### Flutter
+
+- **[improvement] With the SDK's notifications off, `flutter_local_notifications` is left uninitialized, so a host can run its own local notifications with that plugin.** With them on, the two still share one tap callback.
+
+- **[improvement] `flutter_blue_plus` and `geolocator` are no longer dependencies of the package.**
+
+---
+
 ## 0.2.3
 
 ### All platforms

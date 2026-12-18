@@ -248,12 +248,14 @@ static void RollaReject(RCTPromiseRejectBlock reject, NSError *error, NSString *
 
 - (void)syncHealthData:(NSDictionary *)config
         includeSamples:(BOOL)includeSamples
+    requestPermissions:(BOOL)requestPermissions
                resolve:(RCTPromiseResolveBlock)resolve
                 reject:(RCTPromiseRejectBlock)reject
 {
   dispatch_async(dispatch_get_main_queue(), ^{
     [self.rollaBridge syncHealthDataWithConfig:config
                                 includeSamples:includeSamples
+                            requestPermissions:requestPermissions
                                     completion:^(NSDictionary *_Nullable result, NSError *_Nullable error) {
       if (error != nil) {
         RollaReject(reject, error, @"UNKNOWN");

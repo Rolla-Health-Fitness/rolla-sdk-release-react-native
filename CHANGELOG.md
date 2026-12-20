@@ -12,6 +12,20 @@ This file is the synced copy of the Rolla SDK changelog (`rolla-sdk/CHANGELOG.md
 
 ---
 
+## 0.2.5
+
+### All platforms
+
+- **[fix] Sleep is no longer counted twice on a night when one source writes sleep phases and another writes plain "asleep".** On a night with phase data (Light, Deep or REM), unstaged Sleeping is not uploaded at all, from Apple Health or Health Connect; it stays the fallback for nights without phases. Nights imported before this fix keep their stored data until they are imported again.
+
+- **[improvement] General bugfixes and stability improvements.**
+
+### iOS
+
+- **[fix] Apple Health steps and active calories no longer come out higher than in the Health app when a source writes long samples (WHOOP writes one step sample per day).** HealthKit's merged total across sources is right for hour buckets but over-counts for the 1-minute buckets the SDK reads; each hour's minutes are now scaled to HealthKit's total for that hour, so daily totals match the Health app. Days imported before this fix keep their stored values until they are imported again.
+
+---
+
 ## 0.2.4
 
 ### All platforms

@@ -12,6 +12,14 @@ This file is the synced copy of the Rolla SDK changelog (`rolla-sdk/CHANGELOG.md
 
 ---
 
+## 0.2.6
+
+### iOS
+
+- **[feature] The SDK installs through Swift Package Manager.** Add `https://github.com/Rolla-Health-Fitness/rolla-sdk-release-ios.git` as a package dependency in Xcode and link the `RollaSDK` product. CocoaPods keeps working as before; use one of the two, not both. This is for native iOS apps; Flutter and React Native apps install the SDK as before.
+
+---
+
 ## 0.2.5
 
 ### All platforms
